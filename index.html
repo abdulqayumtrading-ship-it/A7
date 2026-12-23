@@ -48,12 +48,21 @@ form{display:flex;flex-direction:column;gap:10px}
 
   <section id="people" hidden style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
     <div class="row"><h2 id="myName"></h2><button id="logout">Выйти</button></div>
+    <form id="groupForm" class="row">
+      <input id="groupName" placeholder="Название новой группы" maxlength="60">
+      <button>Создать</button>
+    </form>
+    <div id="groups" style="display:flex;flex-direction:column;gap:8px;max-height:35%;overflow-y:auto"></div>
     <input id="search" placeholder="Найти по логину">
     <div id="users" class="list"></div>
   </section>
 
   <section id="chat" hidden style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
     <div class="row"><button id="back">Назад</button><h2 id="peerName"></h2></div>
+    <form id="memberForm" class="row" hidden>
+      <input id="member" placeholder="Логин участника">
+      <button>Добавить</button>
+    </form>
     <div id="messages" class="list"></div>
     <form id="sendForm" class="row">
       <button type="button" id="attach" aria-label="Прикрепить файл">📎</button>
@@ -82,7 +91,8 @@ function addMessage(m) {
   const el = document.createElement("div");
   el.id = "m" + m.id;
   el.className = "msg" + (m.sender_id === me.id ? " me" : "");
-  el.textContent = m.body;
+  el.textContent = m.group_id && m.sender_id !== me.id
+    ? (names[m.sender_id] || "Участник") + ":\n" + m.body : m.body;
   $("messages").append(el);
   if (m.file_path) showFile(el, m);
   $("messages").scrollTop = $("messages").scrollHeight;
@@ -108,7 +118,7 @@ async function showFile(el, m) {
 }
 
 async function sendFile(file) {
-  if (!file || !peer) return;
+  if (!file || !peer || peer.group) return;
   if (file.size > 10 * 1024 * 1024) return note("Файл больше 10 МБ.");
   const to = peer.id;
   const ext = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
@@ -139,7 +149,40 @@ async function findUsers() {
   if (!data.length) $("users").textContent = "Пока никого не найдено.";
 }
 
+const names = {};
+
+async function loadGroups() {
+  const { data, error } = await db.from("groups").select("*").order("id", { ascending: false });
+  if (error) return note("Ошибка групп: " + error.message);
+  $("groups").replaceChildren(...data.map(g => {
+    const b = document.createElement("button");
+    b.className = "user";
+    b.textContent = "👥 " + g.name;
+    b.onclick = () => openChat({ id: g.id, display_name: g.name, group: true, created_by: g.created_by });
+    return b;
+  }));
+}
+
+async function loadGroupMessages() {
+  const gid = peer.id;
+  const { data, error } = await db.from("group_messages").select("*, profiles(display_name)")
+    .eq("group_id", gid).order("id", { ascending: false }).limit(200);
+  if (error) return note("Ошибка загрузки: " + error.message);
+  if (!peer || !peer.group || peer.id !== gid) return;
+  data.reverse().forEach(m => { names[m.sender_id] = m.profiles?.display_name; addMessage(m); });
+}
+
+async function onGroupMessage(m) {
+  if (!peer || !peer.group || peer.id !== m.group_id) return;
+  if (!names[m.sender_id]) {
+    const { data } = await db.from("profiles").select("display_name").eq("id", m.sender_id).single();
+    names[m.sender_id] = data?.display_name;
+  }
+  if (peer && peer.group && peer.id === m.group_id) addMessage(m);
+}
+
 async function loadMessages() {
+  if (peer.group) return loadGroupMessages();
   const other = peer.id;
   const { data, error } = await db.from("messages").select("*")
     .or(`and(sender_id.eq.${me.id},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me.id})`)
@@ -153,6 +196,8 @@ function openChat(u) {
   note();
   $("peerName").textContent = u.display_name;
   $("messages").replaceChildren();
+  $("attach").hidden = !!u.group;
+  $("memberForm").hidden = !(u.group && u.created_by === me.id);
   show("chat");
   loadMessages();
 }
@@ -167,14 +212,19 @@ async function enter(user) {
     .on("postgres_changes",
       { event: "INSERT", schema: "public", table: "messages", filter: "recipient_id=eq." + user.id },
       p => { if (peer && p.new.sender_id === peer.id) addMessage(p.new); })
+    .on("postgres_changes",
+      { event: "INSERT", schema: "public", table: "group_messages" },
+      p => onGroupMessage(p.new))
     .subscribe(status => { if (status === "SUBSCRIBED" && peer) loadMessages(); });
   findUsers();
+  loadGroups();
 }
 
 function leave() {
   if (channel) db.removeChannel(channel);
   me = peer = channel = null;
   $("users").replaceChildren();
+  $("groups").replaceChildren();
   $("messages").replaceChildren();
   show("auth");
 }
@@ -206,8 +256,9 @@ $("sendForm").onsubmit = async e => {
   const body = $("text").value.trim();
   if (!body || !peer) return;
   const to = peer.id;
-  const { data, error } = await db.from("messages")
-    .insert({ sender_id: me.id, recipient_id: to, body }).select().single();
+  const { data, error } = peer.group
+    ? await db.from("group_messages").insert({ group_id: to, sender_id: me.id, body }).select().single()
+    : await db.from("messages").insert({ sender_id: me.id, recipient_id: to, body }).select().single();
   if (error) return note("Не отправлено: " + error.message);
   $("text").value = "";
   if (peer && peer.id === to) addMessage(data);
@@ -220,7 +271,32 @@ $("file").onchange = async e => {
 };
 
 $("search").oninput = () => findUsers();
-$("back").onclick = () => { peer = null; note(); show("people"); };
+$("back").onclick = () => { peer = null; note(); show("people"); loadGroups(); };
+
+$("groupForm").onsubmit = async e => {
+  e.preventDefault();
+  const name = $("groupName").value.trim();
+  if (!name) return note("Введите название группы.");
+  const { data, error } = await db.from("groups").insert({ name }).select().single();
+  if (error) return note("Группа не создана: " + error.message);
+  $("groupName").value = "";
+  await loadGroups();
+  openChat({ id: data.id, display_name: data.name, group: true, created_by: data.created_by });
+};
+
+$("memberForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!peer || !peer.group) return;
+  const gid = peer.id;
+  const username = $("member").value.trim().toLowerCase();
+  if (!username) return;
+  const found = await db.from("profiles").select("id").eq("username", username).maybeSingle();
+  if (!found.data) return note("Пользователь с таким логином не найден.");
+  const { error } = await db.from("group_members").insert({ group_id: gid, user_id: found.data.id });
+  if (error) return note(error.code === "23505" ? "Уже в группе." : "Не добавлен: " + error.message);
+  $("member").value = "";
+  note("Участник добавлен.");
+};
 $("logout").onclick = () => db.auth.signOut();
 
 if (!window.supabase) note("Нет связи с библиотекой Supabase. Проверьте интернет.");
