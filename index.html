@@ -38,7 +38,7 @@ form{display:flex;flex-direction:column;gap:10px}
     <p>Войдите или создайте аккаунт</p>
     <form id="authForm">
       <input id="email" type="email" placeholder="Почта" required>
-      <input id="password" type="password" placeholder="Пароль (не меньше 6 знаков)" minlength="6" required>
+      <input id="password" type="password" placeholder="Пароль (для нового аккаунта от 8 знаков)" minlength="6" required>
       <input id="username" placeholder="Логин латиницей (для регистрации)">
       <input id="name" placeholder="Ваше имя (для регистрации)">
       <button class="main">Войти</button>
@@ -241,6 +241,7 @@ $("signup").onclick = async () => {
   if (!db || !$("authForm").reportValidity()) return;
   const username = $("username").value.trim().toLowerCase();
   if (!/^[a-z0-9_]{3,20}$/.test(username)) return note("Логин: 3–20 латинских букв, цифр или _");
+  if ($("password").value.length < 8) return note("Пароль: минимум 8 знаков.");
   note("Создаём аккаунт…");
   const { data, error } = await db.auth.signUp({
     email: $("email").value,
