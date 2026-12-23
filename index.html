@@ -27,6 +27,7 @@ form{display:flex;flex-direction:column;gap:10px}
 .user{text-align:left}
 .msg{max-width:80%;padding:8px 12px;border-radius:14px;background:var(--panel);white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start}
 .msg.me{align-self:flex-end;background:var(--accent);color:#1b1304}
+.msg audio{display:block;width:230px;max-width:100%}
 .msg img{display:block;max-width:100%;border-radius:8px}
 .msg a{color:inherit;font-weight:600}
 #note{color:var(--accent);min-height:1.4em;margin:0}
@@ -70,8 +71,9 @@ form{display:flex;flex-direction:column;gap:10px}
     <form id="sendForm" class="row">
       <button type="button" id="attach" aria-label="Прикрепить файл">📎</button>
       <input id="file" type="file" hidden>
+      <button type="button" id="mic" aria-label="Голосовое сообщение">🎤</button>
       <input id="text" placeholder="Сообщение" maxlength="2000" autocomplete="off">
-      <button class="main">Отправить</button>
+      <button class="main" aria-label="Отправить">➤</button>
     </form>
   </section>
 </main>
@@ -102,14 +104,22 @@ function addMessage(m) {
 }
 
 async function showFile(el, m) {
+  const isVoice = m.body.startsWith("🎤");
+  const author = m.group_id && m.sender_id !== me.id ? (names[m.sender_id] || "Участник") + ":\n" : "";
   const isImage = /\.(jpe?g|png|gif|webp)$/i.test(m.file_path);
   const { data, error } = await db.storage.from("chat-files")
-    .createSignedUrl(m.file_path, 3600, isImage ? undefined : { download: m.body });
-  if (error) return void (el.textContent = m.body + " (файл не загрузился)");
+    .createSignedUrl(m.file_path, 3600, isImage || isVoice ? undefined : { download: m.body });
+  if (error) return void (el.textContent = author + m.body + " (файл не загрузился)");
   const a = document.createElement("a");
   a.href = data.signedUrl;
   a.target = "_blank";
   a.rel = "noopener";
+  if (isVoice) {
+    const audio = document.createElement("audio");
+    audio.controls = true;
+    audio.src = data.signedUrl;
+    return el.replaceChildren(author, audio);
+  }
   if (isImage) {
     const img = document.createElement("img");
     img.src = data.signedUrl;
@@ -117,24 +127,68 @@ async function showFile(el, m) {
     img.onload = () => $("messages").scrollTop = $("messages").scrollHeight;
     a.append(img);
   } else a.textContent = "📄 " + m.body;
-  el.replaceChildren(a);
+  el.replaceChildren(author, a);
 }
 
-async function sendFile(file) {
-  if (!file || !peer || peer.group) return;
+async function sendFile(file, chat = peer, label = "") {
+  if (!file || !chat) return;
   if (file.size > 10 * 1024 * 1024) return note("Файл больше 10 МБ.");
-  const to = peer.id;
   const ext = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
-  const path = `${me.id}/${to}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-  note("Загружаю файл…");
+  const folder = chat.group ? "g" + chat.id : chat.id;
+  const path = `${me.id}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+  note("Загружаю…");
   const up = await db.storage.from("chat-files").upload(path, file);
   if (up.error) return note("Файл не загружен: " + up.error.message);
-  const { data, error } = await db.from("messages")
-    .insert({ sender_id: me.id, recipient_id: to, body: file.name.slice(-200) || "Файл", file_path: path })
-    .select().single();
+  const row = { sender_id: me.id, body: label || file.name.slice(-200) || "Файл", file_path: path };
+  row[chat.group ? "group_id" : "recipient_id"] = chat.id;
+  const { data, error } = await db.from(chat.group ? "group_messages" : "messages")
+    .insert(row).select().single();
   if (error) return note("Не отправлено: " + error.message);
   note();
-  if (peer && peer.id === to) addMessage(data);
+  if (peer && peer.id === chat.id) addMessage(data);
+}
+
+let recorder = null;
+
+async function toggleVoice() {
+  if (recorder) return recorder.stop();
+  const chat = peer;
+  if (!chat) return;
+  if (!window.MediaRecorder || !navigator.mediaDevices) return note("Этот браузер не умеет записывать голос.");
+  $("mic").disabled = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (peer !== chat) return stream.getTracks().forEach(t => t.stop());
+    const type = ["audio/mp4", "audio/webm"].find(t => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const parts = [];
+    rec.ondataavailable = e => parts.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      clearTimeout(timer);
+      recorder = null;
+      $("mic").textContent = "🎤";
+      if (rec.cancelled) return;
+      const mime = (rec.mimeType || type || "audio/webm").split(";")[0];
+      const file = new File(parts, "voice." + (mime.includes("mp4") ? "m4a" : "webm"), { type: mime });
+      sendFile(file, chat, "🎤 Голосовое сообщение");
+    };
+    const timer = setTimeout(() => rec.state === "recording" && rec.stop(), 180000);
+    rec.start();
+    recorder = rec;
+    $("mic").textContent = "⏹";
+    note("Идёт запись… Нажмите ⏹, чтобы отправить.");
+  } catch (e) {
+    note("Нет доступа к микрофону. Разрешите его в настройках.");
+  } finally {
+    $("mic").disabled = false;
+  }
+}
+
+function cancelVoice() {
+  if (!recorder) return;
+  recorder.cancelled = true;
+  recorder.stop();
 }
 
 async function findUsers() {
@@ -199,7 +253,6 @@ function openChat(u) {
   note();
   $("peerName").textContent = u.display_name;
   $("messages").replaceChildren();
-  $("attach").hidden = !!u.group;
   $("memberForm").hidden = !(u.group && u.created_by === me.id);
   show("chat");
   loadMessages();
@@ -224,6 +277,7 @@ async function enter(user) {
 }
 
 function leave() {
+  cancelVoice();
   if (channel) db.removeChannel(channel);
   me = peer = channel = null;
   $("users").replaceChildren();
@@ -268,6 +322,7 @@ $("sendForm").onsubmit = async e => {
   if (peer && peer.id === to) addMessage(data);
 };
 
+$("mic").onclick = toggleVoice;
 $("attach").onclick = () => $("file").click();
 $("file").onchange = async e => {
   await sendFile(e.target.files[0]);
@@ -275,7 +330,7 @@ $("file").onchange = async e => {
 };
 
 $("search").oninput = () => findUsers();
-$("back").onclick = () => { peer = null; note(); show("people"); loadGroups(); };
+$("back").onclick = () => { cancelVoice(); peer = null; note(); show("people"); loadGroups(); };
 
 $("groupForm").onsubmit = async e => {
   e.preventDefault();
