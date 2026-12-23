@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A.7 Мессенджер</title>
+<style>
+:root{color-scheme:dark;--bg:#101522;--panel:#1a2133;--line:#2c3650;--text:#eef1f8;--mute:#98a3bd;--accent:#ffb547}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+[hidden]{display:none!important}
+main{max-width:520px;height:100%;height:100dvh;margin:auto;display:flex;flex-direction:column;padding:16px;gap:10px}
+h1{margin:0;font-size:34px;color:var(--accent)}
+h2{margin:0;font-size:18px;flex:1}
+input,button{font:inherit;border-radius:12px;padding:12px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+input{width:100%;min-width:0}
+button{cursor:pointer}
+button.main{background:var(--accent);border-color:var(--accent);color:#1b1304;font-weight:600}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
+form{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;flex-direction:row;gap:8px;align-items:center}
+.list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.user{text-align:left}
+.msg{max-width:80%;padding:8px 12px;border-radius:14px;background:var(--panel);white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start}
+.msg.me{align-self:flex-end;background:var(--accent);color:#1b1304}
+#note{color:var(--accent);min-height:1.4em;margin:0}
+</style>
+</head>
+<body>
+<main>
+  <p id="note" role="status"></p>
+
+  <section id="auth">
+    <h1>A.7</h1>
+    <p>Войдите или создайте аккаунт</p>
+    <form id="authForm">
+      <input id="email" type="email" placeholder="Почта" required>
+      <input id="password" type="password" placeholder="Пароль (не меньше 6 знаков)" minlength="6" required>
+      <input id="username" placeholder="Логин латиницей (для регистрации)">
+      <input id="name" placeholder="Ваше имя (для регистрации)">
+      <button class="main">Войти</button>
+      <button type="button" id="signup">Зарегистрироваться</button>
+    </form>
+  </section>
+
+  <section id="people" hidden style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+    <div class="row"><h2 id="myName"></h2><button id="logout">Выйти</button></div>
+    <input id="search" placeholder="Найти по логину">
+    <div id="users" class="list"></div>
+  </section>
+
+  <section id="chat" hidden style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+    <div class="row"><button id="back">Назад</button><h2 id="peerName"></h2></div>
+    <div id="messages" class="list"></div>
+    <form id="sendForm" class="row">
+      <input id="text" placeholder="Сообщение" maxlength="2000" autocomplete="off">
+      <button class="main">Отправить</button>
+    </form>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL = "https://monlhibndhsgfkjzauqz.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_IHUqPNvnH-sUza87jbsXRA_zkSWMkrJ";
+
+const $ = id => document.getElementById(id);
+const note = t => $("note").textContent = t || "";
+let db, me = null, peer = null, channel = null;
+
+function show(screen) {
+  ["auth", "people", "chat"].forEach(id => $(id).hidden = id !== screen);
+}
+
+function addMessage(m) {
+  if ($("m" + m.id)) return;
+  const el = document.createElement("div");
+  el.id = "m" + m.id;
+  el.className = "msg" + (m.sender_id === me.id ? " me" : "");
+  el.textContent = m.body;
+  $("messages").append(el);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+async function findUsers() {
+  const q = $("search").value.trim().toLowerCase().replace(/[\\%_]/g, "\\$&");
+  const { data, error } = await db.from("profiles").select("*")
+    .neq("id", me.id).ilike("username", "%" + q + "%").limit(30);
+  if (error) return note("Ошибка поиска: " + error.message);
+  $("users").replaceChildren(...data.map(u => {
+    const b = document.createElement("button");
+    b.className = "user";
+    b.textContent = u.display_name + " (@" + u.username + ")";
+    b.onclick = () => openChat(u);
+    return b;
+  }));
+  if (!data.length) $("users").textContent = "Пока никого не найдено.";
+}
+
+async function loadMessages() {
+  const other = peer.id;
+  const { data, error } = await db.from("messages").select("*")
+    .or(`and(sender_id.eq.${me.id},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me.id})`)
+    .order("id", { ascending: false }).limit(200);
+  if (error) return note("Ошибка загрузки: " + error.message);
+  if (peer && peer.id === other) data.reverse().forEach(addMessage);
+}
+
+function openChat(u) {
+  peer = u;
+  note();
+  $("peerName").textContent = u.display_name;
+  $("messages").replaceChildren();
+  show("chat");
+  loadMessages();
+}
+
+async function enter(user) {
+  if (me && me.id === user.id) return;
+  me = user;
+  note();
+  show("people");
+  $("myName").textContent = user.user_metadata.display_name || user.email;
+  channel = db.channel("inbox")
+    .on("postgres_changes",
+      { event: "INSERT", schema: "public", table: "messages", filter: "recipient_id=eq." + user.id },
+      p => { if (peer && p.new.sender_id === peer.id) addMessage(p.new); })
+    .subscribe(status => { if (status === "SUBSCRIBED" && peer) loadMessages(); });
+  findUsers();
+}
+
+function leave() {
+  if (channel) db.removeChannel(channel);
+  me = peer = channel = null;
+  $("users").replaceChildren();
+  $("messages").replaceChildren();
+  show("auth");
+}
+
+$("authForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!db) return;
+  note("Входим…");
+  const { error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("password").value });
+  if (error) note("Не удалось войти: " + error.message);
+};
+
+$("signup").onclick = async () => {
+  if (!db || !$("authForm").reportValidity()) return;
+  const username = $("username").value.trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) return note("Логин: 3–20 латинских букв, цифр или _");
+  note("Создаём аккаунт…");
+  const { data, error } = await db.auth.signUp({
+    email: $("email").value,
+    password: $("password").value,
+    options: { data: { username, display_name: $("name").value.trim() || username } }
+  });
+  if (error) return note("Не удалось (возможно, логин занят): " + error.message);
+  if (!data.session) note("Проверьте почту и подтвердите адрес, потом войдите.");
+};
+
+$("sendForm").onsubmit = async e => {
+  e.preventDefault();
+  const body = $("text").value.trim();
+  if (!body || !peer) return;
+  const to = peer.id;
+  const { data, error } = await db.from("messages")
+    .insert({ sender_id: me.id, recipient_id: to, body }).select().single();
+  if (error) return note("Не отправлено: " + error.message);
+  $("text").value = "";
+  if (peer && peer.id === to) addMessage(data);
+};
+
+$("search").oninput = () => findUsers();
+$("back").onclick = () => { peer = null; note(); show("people"); };
+$("logout").onclick = () => db.auth.signOut();
+
+if (!window.supabase) note("Нет связи с библиотекой Supabase. Проверьте интернет.");
+else if (!SUPABASE_ANON_KEY.startsWith("sb_publishable_")) note("Сайт ещё не подключён: вставьте Publishable key.");
+else {
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  db.auth.onAuthStateChange((_event, session) =>
+    setTimeout(() => session ? enter(session.user) : leave(), 0));
+}
+</script>
+</body>
+</html>
