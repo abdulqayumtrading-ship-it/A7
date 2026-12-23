@@ -24,6 +24,8 @@ form{display:flex;flex-direction:column;gap:10px}
 .user{text-align:left}
 .msg{max-width:80%;padding:8px 12px;border-radius:14px;background:var(--panel);white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start}
 .msg.me{align-self:flex-end;background:var(--accent);color:#1b1304}
+.msg img{display:block;max-width:100%;border-radius:8px}
+.msg a{color:inherit;font-weight:600}
 #note{color:var(--accent);min-height:1.4em;margin:0}
 </style>
 </head>
@@ -54,6 +56,8 @@ form{display:flex;flex-direction:column;gap:10px}
     <div class="row"><button id="back">Назад</button><h2 id="peerName"></h2></div>
     <div id="messages" class="list"></div>
     <form id="sendForm" class="row">
+      <button type="button" id="attach" aria-label="Прикрепить файл">📎</button>
+      <input id="file" type="file" hidden>
       <input id="text" placeholder="Сообщение" maxlength="2000" autocomplete="off">
       <button class="main">Отправить</button>
     </form>
@@ -80,7 +84,44 @@ function addMessage(m) {
   el.className = "msg" + (m.sender_id === me.id ? " me" : "");
   el.textContent = m.body;
   $("messages").append(el);
+  if (m.file_path) showFile(el, m);
   $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+async function showFile(el, m) {
+  const isImage = /\.(jpe?g|png|gif|webp)$/i.test(m.file_path);
+  const { data, error } = await db.storage.from("chat-files")
+    .createSignedUrl(m.file_path, 3600, isImage ? undefined : { download: m.body });
+  if (error) return void (el.textContent = m.body + " (файл не загрузился)");
+  const a = document.createElement("a");
+  a.href = data.signedUrl;
+  a.target = "_blank";
+  a.rel = "noopener";
+  if (isImage) {
+    const img = document.createElement("img");
+    img.src = data.signedUrl;
+    img.alt = m.body;
+    img.onload = () => $("messages").scrollTop = $("messages").scrollHeight;
+    a.append(img);
+  } else a.textContent = "📄 " + m.body;
+  el.replaceChildren(a);
+}
+
+async function sendFile(file) {
+  if (!file || !peer) return;
+  if (file.size > 10 * 1024 * 1024) return note("Файл больше 10 МБ.");
+  const to = peer.id;
+  const ext = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+  const path = `${me.id}/${to}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+  note("Загружаю файл…");
+  const up = await db.storage.from("chat-files").upload(path, file);
+  if (up.error) return note("Файл не загружен: " + up.error.message);
+  const { data, error } = await db.from("messages")
+    .insert({ sender_id: me.id, recipient_id: to, body: file.name.slice(-200) || "Файл", file_path: path })
+    .select().single();
+  if (error) return note("Не отправлено: " + error.message);
+  note();
+  if (peer && peer.id === to) addMessage(data);
 }
 
 async function findUsers() {
@@ -170,6 +211,12 @@ $("sendForm").onsubmit = async e => {
   if (error) return note("Не отправлено: " + error.message);
   $("text").value = "";
   if (peer && peer.id === to) addMessage(data);
+};
+
+$("attach").onclick = () => $("file").click();
+$("file").onchange = async e => {
+  await sendFile(e.target.files[0]);
+  e.target.value = "";
 };
 
 $("search").oninput = () => findUsers();
