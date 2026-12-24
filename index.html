@@ -30,6 +30,18 @@ form{display:flex;flex-direction:column;gap:10px}
 .msg audio{display:block;width:230px;max-width:100%}
 .msg img{display:block;max-width:100%;border-radius:8px}
 .msg a{color:inherit;font-weight:600}
+.screen{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.item{display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 0;flex-shrink:0}
+.item div.t{flex:1;min-width:0}.item b,.item small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.item small,.item time{color:var(--mute);font-size:13px}
+.ava{width:50px;height:50px;border-radius:50%;background:var(--line);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;overflow:hidden;flex-shrink:0}
+.ava.big{width:120px;height:120px;font-size:44px;align-self:center}
+.ava img{width:100%;height:100%;object-fit:cover}
+select{font:inherit;padding:10px;border-radius:12px;background:var(--panel);color:var(--text);border:1px solid var(--line)}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#messages{background:var(--chatbg,transparent);border-radius:12px;padding:8px;font-size:var(--size,16px)}
+.msg.me{background:var(--bubble,#ffb547)!important}
+#tabs{display:flex;gap:8px}#tabs button{flex:1}
 #note{color:var(--accent);min-height:1.4em;margin:0}
 </style>
 </head>
@@ -50,18 +62,41 @@ form{display:flex;flex-direction:column;gap:10px}
     </form>
   </section>
 
-  <section id="people" hidden style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
-    <div class="row"><h2 id="myName"></h2><button id="logout">Выйти</button></div>
+  <section id="people" class="screen" hidden>
+    <h2 style="flex:none;font-size:28px">Чаты</h2>
+    <input id="search" placeholder="Найти по логину">
     <form id="groupForm" class="row">
       <input id="groupName" placeholder="Название новой группы" maxlength="60">
       <button>Создать</button>
     </form>
-    <div id="groups" style="display:flex;flex-direction:column;gap:8px;max-height:35%;overflow-y:auto"></div>
-    <input id="search" placeholder="Найти по логину">
-    <div id="users" class="list"></div>
+    <div id="chats" class="list"></div>
   </section>
 
-  <section id="chat" hidden style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+  <section id="profile" class="screen" hidden style="overflow-y:auto">
+    <div id="myAva"></div>
+    <button type="button" id="photoBtn">Сменить фото</button>
+    <input id="photo" type="file" accept="image/*" hidden>
+    <p id="myLogin" style="margin:0;text-align:center"></p>
+    <input id="myName" placeholder="Имя" maxlength="50">
+    <input id="about" placeholder="О себе" maxlength="140">
+    <button id="save" class="main">Сохранить</button>
+    <input id="newPass" type="password" placeholder="Новый пароль (от 8 знаков)">
+    <button id="passBtn">Сменить пароль</button>
+    <label>Цвет моих сообщений <select id="bubble"><option value="#ffb547">Янтарный</option><option value="#7ee0a3">Зелёный</option><option value="#8ec5ff">Голубой</option><option value="#f5a6d0">Розовый</option></select></label>
+    <label>Размер текста <select id="size"><option value="16px">Обычный</option><option value="14px">Мелкий</option><option value="20px">Крупный</option></select></label>
+    <label>Фон чата <select id="chatbg"><option value="transparent">Тёмный</option><option value="#000000">Чёрный</option><option value="#132a24">Зелёный</option><option value="#241a33">Фиолетовый</option></select></label>
+    <button id="logout">Выйти</button>
+  </section>
+
+  <section id="card" class="screen" hidden>
+    <button type="button" id="cardBack">Назад</button>
+    <div id="cardAva"></div>
+    <h2 id="cardName" style="flex:none;text-align:center"></h2>
+    <p id="cardLogin" style="text-align:center"></p>
+    <p id="cardAbout" style="text-align:center"></p>
+  </section>
+
+  <section id="chat" class="screen" hidden>
     <div class="row"><button id="back">Назад</button><h2 id="peerName"></h2></div>
     <form id="memberForm" class="row" hidden>
       <input id="member" placeholder="Логин участника">
@@ -76,6 +111,8 @@ form{display:flex;flex-direction:column;gap:10px}
       <button class="main" aria-label="Отправить">➤</button>
     </form>
   </section>
+
+  <nav id="tabs" hidden><button type="button" id="tabChats">💬 Чаты</button><button type="button" id="tabProfile">👤 Профиль</button></nav>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
@@ -88,7 +125,8 @@ const note = t => $("note").textContent = t || "";
 let db, me = null, peer = null, channel = null;
 
 function show(screen) {
-  ["auth", "people", "chat"].forEach(id => $(id).hidden = id !== screen);
+  ["auth", "people", "chat", "profile", "card"].forEach(id => $(id).hidden = id !== screen);
+  $("tabs").hidden = screen !== "people" && screen !== "profile";
 }
 
 function addMessage(m) {
@@ -191,34 +229,133 @@ function cancelVoice() {
   recorder.stop();
 }
 
-async function findUsers() {
+function avatar(name, path, big) {
+  const d = document.createElement("div");
+  d.className = "ava" + (big ? " big" : "");
+  if (path) {
+    const img = document.createElement("img");
+    img.src = db.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+    img.alt = "";
+    d.append(img);
+  } else d.textContent = (name || "?").trim().charAt(0).toUpperCase();
+  return d;
+}
+
+function item(title, path, last, onclick) {
+  const b = document.createElement("button");
+  b.className = "item";
+  const t = document.createElement("div");
+  t.className = "t";
+  const n = document.createElement("b"), preview = document.createElement("small");
+  n.textContent = title;
+  preview.textContent = last ? last.body : "Нет сообщений";
+  t.append(n, preview);
+  const time = document.createElement("time");
+  if (last) {
+    const d = new Date(last.created_at);
+    time.textContent = d.toDateString() === new Date().toDateString()
+      ? d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+  }
+  b.append(avatar(title, path), t, time);
+  b.onclick = onclick;
+  return b;
+}
+
+const userItem = (u, last) => item(u.display_name || u.username, u.avatar_path, last, () => openChat(u));
+
+let listRun = 0;
+async function renderList() {
+  if (!me) return;
+  const run = ++listRun;
   const q = $("search").value.trim().toLowerCase().replace(/[\\%_]/g, "\\$&");
-  const { data, error } = await db.from("profiles").select("*")
-    .neq("id", me.id).ilike("username", "%" + q + "%").limit(30);
-  if (error) return note("Ошибка поиска: " + error.message);
-  $("users").replaceChildren(...data.map(u => {
-    const b = document.createElement("button");
-    b.className = "user";
-    b.textContent = u.display_name + " (@" + u.username + ")";
-    b.onclick = () => openChat(u);
-    return b;
-  }));
-  if (!data.length) $("users").textContent = "Пока никого не найдено.";
+  let people = db.from("profiles").select("*").neq("id", me.id).limit(30);
+  if (q) people = people.ilike("username", "%" + q + "%");
+  const newest = table => db.from(table).select("*").order("id", { ascending: false }).limit(300);
+  const [found, direct, groups, groupMsgs] = await Promise.all([
+    people, newest("messages"), db.from("groups").select("*"), newest("group_messages")]);
+  const failed = [found, direct, groups, groupMsgs].find(r => r.error);
+  if (failed) return note("Ошибка списка: " + failed.error.message);
+
+  const last = new Map();
+  direct.data.forEach(m => {
+    const other = m.sender_id === me.id ? m.recipient_id : m.sender_id;
+    if (!last.has(other)) last.set(other, m);
+  });
+  let partners = [];
+  if (!q && last.size) {
+    const r = await db.from("profiles").select("*").in("id", [...last.keys()].slice(0, 100));
+    if (r.error) return note("Ошибка списка: " + r.error.message);
+    partners = r.data;
+  }
+  if (run !== listRun || !me) return;
+
+  let rows;
+  if (q) rows = found.data.map(u => userItem(u, last.get(u.id)));
+  else {
+    const chats = partners.map(u => ({ m: last.get(u.id), el: userItem(u, last.get(u.id)) }));
+    groups.data.forEach(g => {
+      const m = groupMsgs.data.find(x => x.group_id === g.id);
+      chats.push({ m, el: item("👥 " + g.name, null, m,
+        () => openChat({ id: g.id, display_name: g.name, group: true, created_by: g.created_by })) });
+    });
+    chats.sort((a, b) => new Date(b.m?.created_at || 0) - new Date(a.m?.created_at || 0));
+    rows = chats.map(c => c.el).concat(found.data.filter(u => !last.has(u.id)).map(u => userItem(u)));
+  }
+  $("chats").replaceChildren(...rows);
+  if (!rows.length) $("chats").textContent = "Пока никого не найдено.";
+}
+
+async function openProfile() {
+  show("profile");
+  note();
+  const { data, error } = await db.from("profiles").select("*").eq("id", me.id).single();
+  if (error) return note("Ошибка профиля: " + error.message);
+  $("myAva").replaceChildren(avatar(data.display_name, data.avatar_path, true));
+  $("myAva").style.cssText = "display:flex;justify-content:center";
+  $("myLogin").textContent = "@" + data.username;
+  $("myName").value = data.display_name;
+  $("about").value = data.about;
+}
+
+async function saveProfile(changes) {
+  const { error } = await db.from("profiles").update(changes).eq("id", me.id);
+  if (error) return note("Не сохранено: " + error.message);
+  await openProfile();
+  note("Сохранено.");
+}
+
+async function changePhoto(file) {
+  if (!file) return;
+  note("Загружаю фото…");
+  try {
+    const img = await createImageBitmap(file);
+    const side = Math.min(img.width, img.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 512;
+    canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 512, 512);
+    const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.85));
+    const path = `${me.id}/${Date.now()}.jpg`;
+    const up = await db.storage.from("avatars").upload(path, blob, { contentType: "image/jpeg" });
+    if (up.error) return note("Фото не загружено: " + up.error.message);
+    await saveProfile({ avatar_path: path });
+  } catch (e) {
+    note("Не удалось открыть это фото. Выберите другое.");
+  }
+}
+
+function applySettings() {
+  ["bubble", "size", "chatbg"].forEach(key => {
+    try { $(key).value = localStorage.getItem(key) || $(key).value; } catch (e) {}
+    document.documentElement.style.setProperty("--" + key, $(key).value);
+    $(key).onchange = () => {
+      try { localStorage.setItem(key, $(key).value); } catch (e) {}
+      document.documentElement.style.setProperty("--" + key, $(key).value);
+    };
+  });
 }
 
 const names = {};
-
-async function loadGroups() {
-  const { data, error } = await db.from("groups").select("*").order("id", { ascending: false });
-  if (error) return note("Ошибка групп: " + error.message);
-  $("groups").replaceChildren(...data.map(g => {
-    const b = document.createElement("button");
-    b.className = "user";
-    b.textContent = "👥 " + g.name;
-    b.onclick = () => openChat({ id: g.id, display_name: g.name, group: true, created_by: g.created_by });
-    return b;
-  }));
-}
 
 async function loadGroupMessages() {
   const gid = peer.id;
@@ -263,25 +400,22 @@ async function enter(user) {
   me = user;
   note();
   show("people");
-  $("myName").textContent = user.user_metadata.display_name || user.email;
   channel = db.channel("inbox")
     .on("postgres_changes",
       { event: "INSERT", schema: "public", table: "messages", filter: "recipient_id=eq." + user.id },
-      p => { if (peer && p.new.sender_id === peer.id) addMessage(p.new); })
+      p => { if (peer && p.new.sender_id === peer.id) addMessage(p.new); else if (!$("people").hidden) renderList(); })
     .on("postgres_changes",
       { event: "INSERT", schema: "public", table: "group_messages" },
-      p => onGroupMessage(p.new))
+      p => { onGroupMessage(p.new); if (!$("people").hidden) renderList(); })
     .subscribe(status => { if (status === "SUBSCRIBED" && peer) loadMessages(); });
-  findUsers();
-  loadGroups();
+  renderList();
 }
 
 function leave() {
   cancelVoice();
   if (channel) db.removeChannel(channel);
   me = peer = channel = null;
-  $("users").replaceChildren();
-  $("groups").replaceChildren();
+  $("chats").replaceChildren();
   $("messages").replaceChildren();
   show("auth");
 }
@@ -329,8 +463,8 @@ $("file").onchange = async e => {
   e.target.value = "";
 };
 
-$("search").oninput = () => findUsers();
-$("back").onclick = () => { cancelVoice(); peer = null; note(); show("people"); loadGroups(); };
+$("search").oninput = () => renderList();
+$("back").onclick = () => { cancelVoice(); peer = null; note(); show("people"); renderList(); };
 
 $("groupForm").onsubmit = async e => {
   e.preventDefault();
@@ -339,7 +473,7 @@ $("groupForm").onsubmit = async e => {
   const { data, error } = await db.from("groups").insert({ name }).select().single();
   if (error) return note("Группа не создана: " + error.message);
   $("groupName").value = "";
-  await loadGroups();
+  await renderList();
   openChat({ id: data.id, display_name: data.name, group: true, created_by: data.created_by });
 };
 
@@ -356,6 +490,35 @@ $("memberForm").onsubmit = async e => {
   $("member").value = "";
   note("Участник добавлен.");
 };
+$("tabChats").onclick = () => { note(); show("people"); renderList(); };
+$("tabProfile").onclick = openProfile;
+$("photoBtn").onclick = () => $("photo").click();
+$("photo").onchange = async e => { await changePhoto(e.target.files[0]); e.target.value = ""; };
+$("save").onclick = () => {
+  const display_name = $("myName").value.trim();
+  if (!display_name) return note("Введите имя.");
+  saveProfile({ display_name, about: $("about").value.trim() });
+};
+$("passBtn").onclick = async () => {
+  const password = $("newPass").value;
+  if (password.length < 8) return note("Пароль: минимум 8 знаков.");
+  const { error } = await db.auth.updateUser({ password });
+  if (error) return note("Пароль не изменён: " + error.message);
+  $("newPass").value = "";
+  note("Пароль изменён.");
+};
+$("peerName").onclick = () => {
+  if (!peer || peer.group) return;
+  cancelVoice();
+  $("cardAva").replaceChildren(avatar(peer.display_name, peer.avatar_path, true));
+  $("cardAva").style.cssText = "display:flex;justify-content:center";
+  $("cardName").textContent = peer.display_name;
+  $("cardLogin").textContent = "@" + peer.username;
+  $("cardAbout").textContent = peer.about || "";
+  show("card");
+};
+$("cardBack").onclick = () => show("chat");
+applySettings();
 $("logout").onclick = () => db.auth.signOut();
 
 if (!window.supabase) note("Нет связи с библиотекой Supabase. Проверьте интернет.");
