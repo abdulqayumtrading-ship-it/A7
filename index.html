@@ -88,6 +88,7 @@ label{display:flex;justify-content:space-between;align-items:center;gap:8px}
     <label>Цвет моих сообщений <select id="bubble"><option value="#ffb547">Янтарный</option><option value="#7ee0a3">Зелёный</option><option value="#8ec5ff">Голубой</option><option value="#f5a6d0">Розовый</option></select></label>
     <label>Размер текста <select id="size"><option value="16px">Обычный</option><option value="14px">Мелкий</option><option value="20px">Крупный</option></select></label>
     <label>Фон чата <select id="chatbg"><option value="transparent">Тёмный</option><option value="#000000">Чёрный</option><option value="#132a24">Зелёный</option><option value="#241a33">Фиолетовый</option></select></label>
+    <button id="push">🔔 Включить уведомления</button>
     <button id="logout">Выйти</button>
   </section>
 
@@ -553,7 +554,37 @@ $("peerName").onclick = () => {
 };
 $("cardBack").onclick = () => show("chat");
 applySettings();
-$("logout").onclick = () => db.auth.signOut();
+$("push").onclick = async () => {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !window.Notification)
+    return note("Уведомления здесь не работают. На iPhone откройте приложение со значка на экране «Домой».");
+  try {
+    if (await Notification.requestPermission() !== "granted") return note("Уведомления запрещены в настройках.");
+    await navigator.serviceWorker.register("sw.js");
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: "BDpWFUYQ4rb_JFNK49ucojBPpjLSRfJOYdmzFBcavNDobqFODzxOtCwS5TjCmYQZvkuc92-nnaGyNqrjOuEuwkg" });
+    const { error } = await db.from("push_subscriptions")
+      .upsert({ endpoint: sub.endpoint, user_id: me.id, subscription: sub.toJSON() });
+    if (error) return note("Не сохранено: " + error.message);
+    note("Уведомления включены на этом телефоне.");
+  } catch (e) {
+    note("Не удалось включить: " + e.message);
+  }
+};
+
+async function removePush() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return;
+    await db.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+    await sub.unsubscribe();
+  } catch (e) {}
+}
+
+$("logout").onclick = async () => {
+  await removePush();
+  db.auth.signOut();
+};
 
 if (!window.supabase) note("Нет связи с библиотекой Supabase. Проверьте интернет.");
 else if (!SUPABASE_ANON_KEY.startsWith("sb_publishable_")) note("Сайт ещё не подключён: вставьте Publishable key.");
