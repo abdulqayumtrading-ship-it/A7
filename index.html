@@ -561,7 +561,9 @@ $("push").onclick = async () => {
     if (await Notification.requestPermission() !== "granted") return note("Уведомления запрещены в настройках.");
     await navigator.serviceWorker.register("sw.js");
     const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: "BDpWFUYQ4rb_JFNK49ucojBPpjLSRfJOYdmzFBcavNDobqFODzxOtCwS5TjCmYQZvkuc92-nnaGyNqrjOuEuwkg" });
+    const old = await reg.pushManager.getSubscription();
+    if (old) await old.unsubscribe();
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: "BIPbm-ck-bSEIe80xi0Xs8RSHgnHw_0yng-DRp1Ks3az2g6iu1Me3mF7PQkhX5pC3-oM_Z9gshRPVGxYrMryEZM" });
     const { error } = await db.from("push_subscriptions")
       .upsert({ endpoint: sub.endpoint, user_id: me.id, subscription: sub.toJSON() });
     if (error) return note("Не сохранено: " + error.message);
