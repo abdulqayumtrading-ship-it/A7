@@ -41,6 +41,9 @@ select{font:inherit;padding:10px;border-radius:12px;background:var(--panel);colo
 label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #messages{background:var(--chatbg,transparent);border-radius:12px;padding:8px;font-size:var(--size,16px)}
 .msg.me{background:var(--bubble,#ffb547)!important}
+.ava.online{box-shadow:0 0 0 3px #3ddc84}
+.item .ava{margin-left:3px}
+#status{display:block;font-size:13px;font-weight:400;color:var(--mute)}
 #tabs{display:flex;gap:8px}#tabs button{flex:1}
 #note{color:var(--accent);min-height:1.4em;margin:0}
 </style>
@@ -97,7 +100,7 @@ label{display:flex;justify-content:space-between;align-items:center;gap:8px}
   </section>
 
   <section id="chat" class="screen" hidden>
-    <div class="row"><button id="back">Назад</button><h2 id="peerName"></h2></div>
+    <div class="row"><button id="back">Назад</button><h2><span id="peerName"></span><small id="status"></small></h2></div>
     <form id="memberForm" class="row" hidden>
       <input id="member" placeholder="Логин участника">
       <button>Добавить</button>
@@ -229,6 +232,25 @@ function cancelVoice() {
   recorder.stop();
 }
 
+let presence = null, online = new Set();
+
+function updateStatus() {
+  document.querySelectorAll("[data-uid]").forEach(el => el.classList.toggle("online", online.has(el.dataset.uid)));
+  $("status").textContent = !peer || peer.group ? "" : online.has(peer.id) ? "в сети" : "не в сети";
+}
+
+function startPresence(id) {
+  presence = db.channel("online", { config: { presence: { key: id } } });
+  presence.on("presence", { event: "sync" }, () => {
+    online = new Set(Object.keys(presence.presenceState()));
+    updateStatus();
+  }).subscribe(state => { if (state === "SUBSCRIBED" && !document.hidden) presence.track({}); });
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (presence) document.hidden ? presence.untrack() : presence.track({});
+});
+
 function avatar(name, path, big) {
   const d = document.createElement("div");
   d.className = "ava" + (big ? " big" : "");
@@ -257,12 +279,19 @@ function item(title, path, last, onclick) {
       ? d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
       : d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
   }
-  b.append(avatar(title, path), t, time);
+  const ava = avatar(title, path);
+  b.append(ava, t, time);
   b.onclick = onclick;
   return b;
 }
 
-const userItem = (u, last) => item(u.display_name || u.username, u.avatar_path, last, () => openChat(u));
+const userItem = (u, last) => {
+  const el = item(u.display_name || u.username, u.avatar_path, last, () => openChat(u));
+  const ava = el.firstElementChild;
+  ava.dataset.uid = u.id;
+  ava.classList.toggle("online", online.has(u.id));
+  return el;
+};
 
 let listRun = 0;
 async function renderList() {
@@ -392,6 +421,7 @@ function openChat(u) {
   $("messages").replaceChildren();
   $("memberForm").hidden = !(u.group && u.created_by === me.id);
   show("chat");
+  updateStatus();
   loadMessages();
 }
 
@@ -409,9 +439,13 @@ async function enter(user) {
       p => { onGroupMessage(p.new); if (!$("people").hidden) renderList(); })
     .subscribe(status => { if (status === "SUBSCRIBED" && peer) loadMessages(); });
   renderList();
+  startPresence(user.id);
 }
 
 function leave() {
+  if (presence) db.removeChannel(presence);
+  presence = null;
+  online = new Set();
   cancelVoice();
   if (channel) db.removeChannel(channel);
   me = peer = channel = null;
