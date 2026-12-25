@@ -130,6 +130,21 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #secretBack{width:44px;height:44px;border-radius:50%;padding:0;flex-shrink:0;font-size:26px}
 #messages .msg[data-id]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .msg[data-star]::before{content:"⭐ ";font-size:12px}
+#pinBox:not([hidden]){display:flex}
+#pinBox{position:fixed;inset:0;z-index:18;overflow-y:auto;flex-direction:column;align-items:center;gap:12px;text-align:center;color:#fff;padding:calc(env(safe-area-inset-top,0px) + 32px) 16px calc(env(safe-area-inset-bottom,0px) + 20px);background:radial-gradient(70% 22% at 90% 4%,#4a22d8aa,transparent 70%),radial-gradient(50% 30% at 0 90%,#2c12b0aa,transparent 70%),#03020a}
+#pinBox>*{flex-shrink:0;margin:0}
+#pinBox>:first-child{margin-top:auto}#pinBox>:last-child{margin-bottom:auto}
+#pinLock{width:96px;height:96px;border-radius:50%;border:2px solid #4b2bb5;box-shadow:0 0 28px #5b2ee6aa,inset 0 0 18px #3b1fc4;display:flex;align-items:center;justify-content:center;color:#8b5cff}
+#pinLock svg{width:52px;height:52px}
+#pinBox h2{flex:0 0 auto;font-size:22px}
+#pinTitle{color:#a6a6d0;font-size:15px;max-width:300px}
+#pinDots{display:flex;gap:20px;padding:6px 0}
+#pinDots i{width:18px;height:18px;border-radius:50%;border:2px solid #4b2bb5}
+#pinDots i.on{background:#8b5cff;border-color:#8b5cff;box-shadow:0 0 12px #8b5cff}
+#pinPad{display:grid;grid-template-columns:repeat(3,72px);gap:12px 24px}
+#pinPad button{width:72px;height:72px;border-radius:50%;padding:0;background:#0f0b24;border:1px solid #2e2368;color:#fff;font-size:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:manipulation}
+#pinPad small{font-size:10px;letter-spacing:2px;line-height:1;color:#fff}
+#pinPad #pinCancel{font-size:13px}
 </style>
 </head>
 <body>
@@ -188,7 +203,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     <p id="cardLogin" style="margin:0"></p>
     <p id="cardAbout" style="margin:0"></p>
     <input id="find" type="search" placeholder="🔍 Поиск в чате">
-    <div class="group"><button type="button" id="media">🖼 Медиа и документы</button><button type="button" id="starred">⭐ Избранные</button></div>
+    <div class="group"><button type="button" id="media">🖼 Медиа и документы</button><button type="button" id="starred">⭐ Избранные</button><button type="button" id="lockChat">🔐 Замок на чат</button></div>
     <div id="results"></div>
     <div class="group"><button type="button" id="newWith">➕ Создать группу с контактом</button><button type="button" id="addTo">👥 Добавить в группу</button></div>
     <div class="group"><button type="button" id="share">Поделиться контактом</button><button type="button" id="export">Экспорт чата</button><button type="button" id="clear" class="red">Очистить чат у меня</button></div>
@@ -225,6 +240,14 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
       <button class="main" aria-label="Отправить">➤</button>
     </form>
   </section>
+
+  <div id="pinBox" hidden>
+    <div id="pinLock"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" d="M8 11V8a4 4 0 0 1 8 0v3"/><path fill="currentColor" fill-rule="evenodd" d="M7 10h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zm5 3a1.6 1.6 0 0 0-.8 3v2h1.6v-2a1.6 1.6 0 0 0-.8-3z"/></svg></div>
+    <h2>Замок на чат</h2>
+    <p id="pinTitle"></p>
+    <div id="pinDots" role="status"><i></i><i></i><i></i><i></i></div>
+    <div id="pinPad"><button type="button" data-n="1">1<small>&nbsp;</small></button><button type="button" data-n="2">2<small>ABC</small></button><button type="button" data-n="3">3<small>DEF</small></button><button type="button" data-n="4">4<small>GHI</small></button><button type="button" data-n="5">5<small>JKL</small></button><button type="button" data-n="6">6<small>MNO</small></button><button type="button" data-n="7">7<small>PQRS</small></button><button type="button" data-n="8">8<small>TUV</small></button><button type="button" data-n="9">9<small>WXYZ</small></button><button type="button" id="pinDel" aria-label="Стереть">⌫</button><button type="button" data-n="0">0</button><button type="button" id="pinCancel">Отмена</button></div>
+  </div>
 
   <div id="call" hidden>
     <video id="remoteVideo" autoplay playsinline muted></video>
@@ -417,6 +440,7 @@ function item(title, path, last, onclick) {
 }
 
 const userItem = (u, last) => {
+  if (last && pins()[u.id]) last = { ...last, body: "🔐 Закрыто замком" };
   const el = item(u.display_name || u.username, u.avatar_path, last, () => openChat(u));
   const ava = el.firstElementChild;
   ava.dataset.uid = u.id;
@@ -655,7 +679,8 @@ async function loadMessages() {
   if (peer && peer.id === other) data.reverse().filter(visible).forEach(addMessage);
 }
 
-function openChat(u) {
+function openChat(u, unlocked) {
+  if (!unlocked && !u.group && pins()[u.id]) return void unlockChat(u);
   if (secretPick && !u.group) return void openSecret(u);
   peer = u;
   note();
@@ -706,6 +731,8 @@ async function enter(user) {
 }
 
 function leave() {
+  if (me) localStorage.removeItem("a7pin:" + me.id);
+  $("pinCancel").click();
   secret = null;
   secretPick = false;
   endCall(true);
@@ -1238,6 +1265,69 @@ $("starred").onclick = async () => {
   results(all.filter(m => ids.has(m.id)).reverse()
     .map(m => Object.assign(document.createElement("p"), { textContent: "⭐ " + m.body + " · " + when(m) })),
     "Избранных сообщений пока нет. Долго нажмите на сообщение в чате.");
+};
+
+function pins() {
+  try { return JSON.parse(localStorage.getItem("a7pin:" + me.id)) || {}; }
+  catch (e) { return {}; }
+}
+let pinDone = null, pinValue = "";
+function paintPin() {
+  [...$("pinDots").children].forEach((dot, i) => dot.classList.toggle("on", i < pinValue.length));
+}
+function askPin(title) {
+  if (pinDone) pinDone(null);
+  $("pinTitle").textContent = title;
+  pinValue = "";
+  paintPin();
+  $("pinBox").hidden = false;
+  return new Promise(done => pinDone = done);
+}
+function closePin(value) {
+  const done = pinDone;
+  pinDone = null;
+  $("pinBox").hidden = true;
+  if (done) done(value);
+}
+$("pinPad").onclick = e => {
+  const key = e.target.closest("[data-n]");
+  if (!key || pinValue.length >= 4) return;
+  pinValue += key.dataset.n;
+  paintPin();
+  const done = pinDone;
+  if (pinValue.length === 4) setTimeout(() => { if (pinDone === done) closePin(pinValue); }, 150);
+};
+$("pinDel").onclick = () => { pinValue = pinValue.slice(0, -1); paintPin(); };
+$("pinCancel").onclick = () => closePin(null);
+async function pinHash(id, pin) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(me.id + id + pin));
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
+async function unlockChat(u) {
+  const pin = await askPin("PIN для чата «" + u.display_name + "»");
+  if (pin === null || !me) return;
+  if (await pinHash(u.id, pin) !== pins()[u.id]) return note("Неверный PIN.");
+  openChat(u, true);
+}
+$("lockChat").onclick = async () => {
+  const u = peer;
+  if (!u || u.group) return;
+  const all = pins();
+  if (all[u.id]) {
+    const pin = await askPin("Чтобы снять замок, введите PIN");
+    if (pin === null) return;
+    if (await pinHash(u.id, pin) !== all[u.id]) return note("Неверный PIN.");
+    delete all[u.id];
+  } else {
+    const first = await askPin("Придумайте PIN из 4 цифр");
+    if (first === null) return;
+    const second = await askPin("Повторите PIN");
+    if (second === null) return;
+    if (first !== second) return note("PIN не совпал.");
+    all[u.id] = await pinHash(u.id, first);
+  }
+  localStorage.setItem("a7pin:" + me.id, JSON.stringify(all));
+  note(all[u.id] ? "Замок на чат включён 🔐" : "Замок снят.");
 };
 
 $("cancel").onclick = () => $("sheet").hidden = true;
