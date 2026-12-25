@@ -115,8 +115,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #call #accept{margin-top:-8px}
 #call #hang i{color:#ff4554}
 #call button.on i{background:#5b2ee6}
-#remoteVideo,#localVideo{display:none;object-fit:cover;background:#000}
-#call.video.live #remoteVideo{display:block;position:absolute;inset:0;width:100%;height:100%;border-radius:28px}
+#localVideo{display:none;object-fit:cover;background:#000}
 #call.video.live #callAva{display:none}
 #call.video #localVideo{display:block;position:absolute;top:calc(env(safe-area-inset-top,0px) + 16px);right:16px;width:100px;height:140px;border-radius:14px;z-index:2;transform:scaleX(-1)}
 #call>h2,#call>p,#call>.row,#callAva{position:relative;z-index:1;flex-shrink:0;text-shadow:0 1px 4px #000}
@@ -145,6 +144,20 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #pinPad button{width:72px;height:72px;border-radius:50%;padding:0;background:#0f0b24;border:1px solid #2e2368;color:#fff;font-size:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:manipulation}
 #pinPad small{font-size:10px;letter-spacing:2px;line-height:1;color:#fff}
 #pinPad #pinCancel{font-size:13px}
+#peers{display:none}
+#call.video.live #peers{display:flex;flex-direction:column;position:absolute;inset:0;border-radius:28px;overflow:hidden;background:#000}
+#peers>div{position:relative;flex:1;min-height:0}
+#peers video{width:100%;height:100%;object-fit:cover}
+#peers span{display:none;position:absolute;left:10px;top:10px;font-size:13px;text-shadow:0 1px 4px #000}
+#call.group #peers span{display:block}
+#call.video.live.group #callName{visibility:hidden}
+#call #callTools button{width:20%;font-size:11px}
+#call #callTools i{width:52px;height:52px}
+#call #addPeer b{font-size:28px;font-weight:400}
+#pickPeer:not([hidden]){display:flex}
+#pickPeer{position:absolute;inset:0;z-index:5;background:#03020af2;flex-direction:column;gap:10px;padding:60px 24px;overflow-y:auto}
+#pickPeer button{padding:14px;border-radius:14px;background:#14121f;border:1px solid #2b2740;color:#fff;flex-shrink:0}
+#call .row{border:0;background:none}
 </style>
 </head>
 <body>
@@ -250,14 +263,15 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
   </div>
 
   <div id="call" hidden>
-    <video id="remoteVideo" autoplay playsinline muted></video>
+    <div id="peers"></div>
     <video id="localVideo" autoplay playsinline muted></video>
     <div id="callAva"><div id="callPic"></div><span id="callBadge"></span></div>
     <h2 id="callName"></h2>
     <p id="callState" role="status"></p>
-    <div class="row" id="callTools"><button type="button" id="mute"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 11a6 6 0 0 0 12 0M12 17v4M4 4l16 16"/></svg></i><span>Выкл. микрофон</span></button><button type="button" id="hold"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></i><span>Пауза</span></button><button type="button" id="camOff"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM16 11l5-4v10l-5-4z"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M3 3l18 18"/></svg></i><span>Выкл. камеру</span></button><button type="button" id="flip"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M5 10a7 7 0 0 1 12-3l2 2M19 4v5h-5M19 14a7 7 0 0 1-12 3l-2-2M5 20v-5h5"/></svg></i><span>Повернуть</span></button></div>
+    <div class="row" id="callTools"><button type="button" id="mute"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 11a6 6 0 0 0 12 0M12 17v4M4 4l16 16"/></svg></i><span>Выкл. микрофон</span></button><button type="button" id="hold"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></i><span>Пауза</span></button><button type="button" id="camOff"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM16 11l5-4v10l-5-4z"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M3 3l18 18"/></svg></i><span>Выкл. камеру</span></button><button type="button" id="flip"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M5 10a7 7 0 0 1 12-3l2 2M19 4v5h-5M19 14a7 7 0 0 1-12 3l-2-2M5 20v-5h5"/></svg></i><span>Повернуть</span></button><button type="button" id="addPeer"><i><b>+</b></i><span>Добавить</span></button></div>
     <div class="row" id="callMain"><button type="button" id="side"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c5.500 0 10 3.600 10 8s-4.500 8-10 8c-1 0-2-.1-2.900-.4L4 21l1.200-4C3.200 15.500 2 13.400 2 11c0-4.400 4.500-8 10-8z"/></svg></i><span>Сообщение</span></button><button type="button" id="accept"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.500c.6 0 1 .4 1 1 0 1.300.2 2.500.6 3.600.1.3 0 .7-.2 1z"/></svg></i><span>Принять</span></button><button type="button" id="hang"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c4.500 0 8.500 1.600 11 4.200v2.300l-1.800 1.800-4.200-2v-3.200a17 17 0 0 0-10 0v3.200l-4.200 2L1 14.500v-2.300C3.500 9.600 7.500 8 12 8z"/></svg></i><span>Завершить</span></button></div>
-    <audio id="remote" autoplay playsinline></audio>
+    <div id="sounds"></div>
+    <div id="pickPeer" hidden></div>
   </div>
 </main>
 
@@ -930,7 +944,7 @@ const signal = (to, id, type, data = null) =>
 function applyAudio() {
   const c = call || {};
   if (c.stream) c.stream.getAudioTracks().forEach(t => t.enabled = !c.muted && !c.held);
-  $("remote").muted = !!c.held;
+  if (c.links) c.links.forEach(l => l.audio.muted = !!c.held);
   if (c.stream) c.stream.getVideoTracks().forEach(t => t.enabled = !c.camOff && !c.held);
   $("camOff").lastElementChild.textContent = c.camOff ? "Вкл. камеру" : "Выкл. камеру";
   $("camOff").classList.toggle("on", !!c.camOff);
@@ -962,7 +976,7 @@ $("side").onclick = () => {
 $("camOff").onclick = () => { if (call) { call.camOff = !call.camOff; applyAudio(); } };
 $("flip").onclick = async () => {
   const c = call;
-  if (!c || !c.stream || !c.pc || c.flipping) return;
+  if (!c || !c.stream || c.flipping) return;
   c.flipping = true;
   const next = c.facing === "environment" ? "user" : "environment";
   const open = async facingMode =>
@@ -980,8 +994,7 @@ $("flip").onclick = async () => {
   if (!track) return;
   if (call !== c) return track.stop();
   c.stream.addTrack(track);
-  const sender = c.pc.getSenders().find(x => x.track && x.track.kind === "video") || c.videoSender;
-  if (sender) await sender.replaceTrack(track);
+  for (const l of c.links.values()) if (l.videoSender) await l.videoSender.replaceTrack(track).catch(() => {});
   $("localVideo").srcObject = c.stream;
   $("localVideo").style.transform = c.facing === "environment" ? "none" : "";
   applyAudio();
@@ -1001,6 +1014,8 @@ function callScreen(name, state, incoming) {
   $("localVideo").style.transform = "";
   applyAudio();
   $("callTools").hidden = incoming;
+  $("addPeer").hidden = true;
+  $("pickPeer").hidden = true;
   $("callName").textContent = name;
   $("callState").textContent = state;
   $("accept").hidden = !incoming;
@@ -1008,21 +1023,53 @@ function callScreen(name, state, incoming) {
   $("call").hidden = false;
 }
 
+function updateCall() {
+  const c = call;
+  if (!c || !c.links.size) return;
+  const list = [...c.links.values()];
+  $("callName").textContent = list.map(l => l.name).join(", ");
+  $("call").classList.toggle("group", list.length > 1);
+  const live = list.some(l => l.live);
+  $("call").classList.toggle("live", live);
+  $("addPeer").hidden = !live || list.length >= 3;
+  if (live) $("callState").textContent = list.length > 1 ? "Участников: " + (list.length + 1) : "Идёт разговор";
+}
+
+function removeLink(c, l, tell) {
+  if (c.links.get(l.other) !== l) return;
+  c.links.delete(l.other);
+  clearTimeout(l.timer);
+  if (tell) signal(l.other, l.id, "end").then(() => {});
+  if (l.pc) l.pc.close();
+  l.audio.remove();
+  l.tile.remove();
+  earlyIce.delete(l.id);
+}
+
+function dropLink(c, l, tell, message) {
+  if (call !== c) return;
+  removeLink(c, l, tell);
+  if (!c.links.size) return endCall(false, message);
+  note(l.name + " не в звонке.");
+  updateCall();
+}
+
 function endCall(tell, message) {
   const c = call;
   if (!c) return;
   call = null;
   clearTimeout(c.timer);
-  if (tell) signal(c.other, c.id, "end").then(() => {});
-  if (c.pc) c.pc.close();
+  if (tell && c.from && !c.links.size) signal(c.from, c.offerId, "end").then(() => {});
+  [...c.links.values()].forEach(l => removeLink(c, l, tell));
   if (c.stream) c.stream.getTracks().forEach(t => t.stop());
-  earlyIce.delete(c.id);
-  $("remote").srcObject = $("remoteVideo").srcObject = $("localVideo").srcObject = null;
+  if (c.offerId) earlyIce.delete(c.offerId);
+  $("localVideo").srcObject = null;
   $("call").hidden = true;
+  $("call").classList.remove("group");
   note(message);
 }
 
-async function connect(c) {
+async function getMedia(c) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: c.video ? { facingMode: "user" } : false });
   if (call !== c) {
     stream.getTracks().forEach(t => t.stop());
@@ -1031,74 +1078,141 @@ async function connect(c) {
   c.stream = stream;
   if (c.video) $("localVideo").srcObject = stream;
   applyAudio();
-  const pc = c.pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
-  stream.getTracks().forEach(t => {
-    const sender = pc.addTrack(t, stream);
-    if (t.kind === "video") c.videoSender = sender;
-  });
-  pc.ontrack = e => {
-    $("remote").srcObject = e.streams[0];
-    $("remote").play().catch(() => {});
-    if (c.video) $("remoteVideo").srcObject = e.streams[0];
-  };
-  pc.onicecandidate = e => e.candidate && signal(c.other, c.id, "ice", e.candidate.toJSON()).then(() => {});
-  pc.onconnectionstatechange = () => {
-    if (call !== c) return;
-    if (pc.connectionState === "connected") {
-      clearTimeout(c.timer);
-      $("callState").textContent = "Идёт разговор";
-      $("call").classList.add("live");
-    }
-    if (pc.connectionState === "failed") endCall(true, "Не удалось соединиться. Попробуйте другую сеть (Wi-Fi).");
-  };
   return true;
 }
 
-async function addIce(c) {
-  if (!c.pc || !c.pc.remoteDescription) return;
-  const list = earlyIce.get(c.id) || [];
-  earlyIce.delete(c.id);
-  for (const x of list) await c.pc.addIceCandidate(x).catch(() => {});
+function makeLink(c, other, id, name, wait) {
+  const l = { other, id, name };
+  l.audio = Object.assign(document.createElement("audio"), { autoplay: true, muted: !!c.held });
+  l.tile = document.createElement("div");
+  l.label = Object.assign(document.createElement("span"), { textContent: name });
+  l.view = Object.assign(document.createElement("video"), { autoplay: true, muted: true, playsInline: true });
+  l.tile.append(l.view, l.label);
+  $("sounds").append(l.audio);
+  if (c.video) $("peers").append(l.tile);
+  const pc = l.pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+  c.stream.getTracks().forEach(t => {
+    const sender = pc.addTrack(t, c.stream);
+    if (t.kind === "video") l.videoSender = sender;
+  });
+  pc.ontrack = e => {
+    l.audio.srcObject = e.streams[0];
+    l.audio.play().catch(() => {});
+    if (c.video) l.view.srcObject = e.streams[0];
+  };
+  pc.onicecandidate = e => e.candidate && signal(other, id, "ice", e.candidate.toJSON()).then(() => {});
+  pc.onconnectionstatechange = () => {
+    if (call !== c) return;
+    if (pc.connectionState === "connected") {
+      clearTimeout(l.timer);
+      clearTimeout(c.timer);
+      l.live = true;
+      updateCall();
+    }
+    if (pc.connectionState === "failed") dropLink(c, l, true, "Не удалось соединиться. Попробуйте другую сеть (Wi-Fi).");
+  };
+  l.timer = setTimeout(() => dropLink(c, l, true, "Нет ответа."), wait);
+  c.links.set(other, l);
+  return l;
+}
+
+async function addIce(l) {
+  if (!l.pc || !l.pc.remoteDescription) return;
+  const list = earlyIce.get(l.id) || [];
+  earlyIce.delete(l.id);
+  for (const x of list) await l.pc.addIceCandidate(x).catch(() => {});
+}
+
+async function sendOffer(c, l, extra) {
+  await l.pc.setLocalDescription(await l.pc.createOffer());
+  const { error } = await signal(l.other, l.id, "offer",
+    { type: "offer", sdp: l.pc.localDescription.sdp, video: c.video, room: c.room, ...extra });
+  if (error) throw error;
+}
+
+async function sendAnswer(l, offer) {
+  await l.pc.setRemoteDescription({ type: "offer", sdp: offer.sdp });
+  await addIce(l);
+  await l.pc.setLocalDescription(await l.pc.createAnswer());
+  const { error } = await signal(l.other, l.id, "answer", { type: "answer", sdp: l.pc.localDescription.sdp });
+  if (error) throw error;
+}
+
+async function ring(c, other) {
+  const sent = await db.from("messages")
+    .insert({ sender_id: me.id, recipient_id: other, body: c.video ? "🎥 Видеозвонок" : "📞 Аудиозвонок" }).select().single();
+  if (sent.data && peer && peer.id === other) addMessage(sent.data);
 }
 
 async function startCall(video) {
   if (call || !peer || peer.group) return;
   cancelVoice();
-  const c = call = { id: crypto.randomUUID(), other: peer.id, video };
-  callScreen(peer.display_name, "Вызов…", false);
-  callFace(peer.display_name, peer.avatar_path);
-  c.timer = setTimeout(() => endCall(true, "Нет ответа."), 45000);
+  const user = peer;
+  const c = call = { room: crypto.randomUUID(), video, links: new Map() };
+  callScreen(user.display_name, "Вызов…", false);
+  callFace(user.display_name, user.avatar_path);
   try {
-    if (!await connect(c)) return;
-    await c.pc.setLocalDescription(await c.pc.createOffer());
-    const { error } = await signal(c.other, c.id, "offer", { type: "offer", sdp: c.pc.localDescription.sdp, video });
-    if (error) throw error;
-    const sent = await db.from("messages")
-      .insert({ sender_id: me.id, recipient_id: c.other, body: video ? "🎥 Видеозвонок" : "📞 Аудиозвонок" }).select().single();
-    if (sent.data && peer && peer.id === c.other) addMessage(sent.data);
+    if (!await getMedia(c)) return;
+    await sendOffer(c, makeLink(c, user.id, crypto.randomUUID(), user.display_name, 45000));
+    await ring(c, user.id);
   } catch (e) {
-    if (call === c) endCall(false, "Звонок не начался: " + e.message);
+    if (call === c) endCall(true, "Звонок не начался: " + e.message);
   }
 }
 $("callBtn").onclick = () => startCall(false);
 $("videoBtn").onclick = () => startCall(true);
 
+$("addPeer").onclick = async () => {
+  const c = call;
+  if (!c) return;
+  const { data, error } = await db.from("profiles").select("*").neq("id", me.id).limit(30);
+  if (error || call !== c) return;
+  const rows = data.filter(u => !c.links.has(u.id) && !blocked.has(u.id)).map(u => {
+    const row = Object.assign(document.createElement("button"), { type: "button", textContent: u.display_name });
+    row.onclick = () => invite(c, u);
+    return row;
+  });
+  const close = Object.assign(document.createElement("button"), { type: "button", textContent: "Отмена" });
+  close.onclick = () => $("pickPeer").hidden = true;
+  $("pickPeer").replaceChildren(...rows, close);
+  $("pickPeer").hidden = false;
+};
+
+async function invite(c, u) {
+  $("pickPeer").hidden = true;
+  if (call !== c || c.links.has(u.id) || c.links.size >= 3) return;
+  const members = [...c.links.values()].filter(l => l.live).map(l => l.other);
+  const l = makeLink(c, u.id, crypto.randomUUID(), u.display_name, 45000);
+  updateCall();
+  try {
+    await sendOffer(c, l, { members });
+    await ring(c, u.id);
+  } catch (e) {
+    dropLink(c, l, true, "Не получилось добавить.");
+  }
+}
+
 $("accept").onclick = async () => {
   const c = call;
   if (!c || !c.offer) return;
+  const offer = c.offer;
+  c.offer = null;
   $("accept").hidden = $("side").hidden = true;
   $("callTools").hidden = false;
   $("hang").lastElementChild.textContent = "Завершить";
   $("callState").textContent = "Соединяем…";
   clearTimeout(c.timer);
-  c.timer = setTimeout(() => endCall(true, "Не удалось соединиться."), 30000);
   try {
-    if (!await connect(c)) return;
-    await c.pc.setRemoteDescription(c.offer);
-    await addIce(c);
-    await c.pc.setLocalDescription(await c.pc.createAnswer());
-    const { error } = await signal(c.other, c.id, "answer", { type: "answer", sdp: c.pc.localDescription.sdp });
-    if (error) throw error;
+    if (!await getMedia(c)) return;
+    const first = makeLink(c, c.from, c.offerId, c.user ? c.user.display_name : "Собеседник", 30000);
+    await sendAnswer(first, offer);
+    for (const id of (offer.members || []).slice(0, 2)) {
+      const { data } = await db.from("profiles").select("*").eq("id", id).single();
+      if (call !== c) return;
+      const l = makeLink(c, id, crypto.randomUUID(), data ? data.display_name : "Участник", 30000);
+      await sendOffer(c, l, { join: true }).catch(() => dropLink(c, l, false, ""));
+    }
+    updateCall();
   } catch (e) {
     if (call === c) endCall(true, "Не получилось ответить: " + e.message);
   }
@@ -1110,13 +1224,28 @@ async function onSignal(s) {
   if (s.type === "ice") {
     if (!earlyIce.has(s.call_id)) earlyIce.set(s.call_id, []);
     earlyIce.get(s.call_id).push(s.data);
-    if (call && call.id === s.call_id) await addIce(call);
+    const l = call && call.links.get(s.sender_id);
+    if (l && l.id === s.call_id) await addIce(l);
   } else if (s.type === "offer") {
     const block = await db.from("blocks").select("blocked_id").eq("blocked_id", s.sender_id);
     if (block.data && block.data.length) return;
-    if (call && call.id === s.call_id) return;
+    const room = s.data.room || s.call_id;
+    if (call && (call.offerId === s.call_id || call.links.get(s.sender_id)?.id === s.call_id)) return;
+    if (s.data.join) {
+      const c = call;
+      if (!c || c.room !== room || !c.stream || c.links.size >= 3 || c.links.has(s.sender_id)) return;
+      const l = makeLink(c, s.sender_id, s.call_id, "Участник", 30000);
+      try {
+        await sendAnswer(l, s.data);
+      } catch (e) {
+        return dropLink(c, l, true, "");
+      }
+      const { data } = await db.from("profiles").select("*").eq("id", s.sender_id).single();
+      if (data) l.name = l.label.textContent = data.display_name;
+      return updateCall();
+    }
     if (call) return void await signal(s.sender_id, s.call_id, "end");
-    const c = call = { id: s.call_id, other: s.sender_id, offer: s.data, video: !!s.data.video };
+    const c = call = { room, offerId: s.call_id, from: s.sender_id, offer: s.data, video: !!s.data.video, links: new Map() };
     c.timer = setTimeout(() => endCall(false, "Пропущенный звонок."), 45000);
     callScreen("Входящий звонок", c.video ? "Входящий видеозвонок…" : "Входящий аудиозвонок…", true);
     callFace("?", null);
@@ -1125,14 +1254,19 @@ async function onSignal(s) {
       c.user = data;
       $("callName").textContent = data.display_name;
       callFace(data.display_name, data.avatar_path);
+      const first = c.links.get(s.sender_id);
+      if (first) first.name = first.label.textContent = data.display_name;
     }
-  } else if (call && call.id === s.call_id && s.sender_id === call.other) {
-    if (s.type === "end") endCall(false, "Звонок завершён.");
-    else if (call.pc) {
-      await call.pc.setRemoteDescription(s.data);
-      $("callState").textContent = "Соединяем…";
-      await addIce(call);
-    }
+  } else if (call) {
+    const c = call, l = c.links.get(s.sender_id);
+    if (l && l.id === s.call_id) {
+      if (s.type === "end") dropLink(c, l, false, "Звонок завершён.");
+      else {
+        await l.pc.setRemoteDescription(s.data).catch(() => {});
+        if (!l.live) $("callState").textContent = "Соединяем…";
+        await addIce(l);
+      }
+    } else if (s.type === "end" && c.offerId === s.call_id && !c.links.size) endCall(false, "Звонок отменён.");
   }
 }
 
@@ -1142,7 +1276,7 @@ async function checkCall() {
   const { data } = await db.from("call_signals").select("*").gt("created_at", since).order("id");
   if (!data || !me || call) return;
   const done = new Set(data.filter(x => x.type === "end" || x.type === "answer").map(x => x.call_id));
-  const offer = data.filter(x => x.type === "offer" && x.recipient_id === me.id && !done.has(x.call_id)).pop();
+  const offer = data.filter(x => x.type === "offer" && x.recipient_id === me.id && !x.data.join && !done.has(x.call_id)).pop();
   if (!offer) return;
   earlyIce.set(offer.call_id, data.filter(x =>
     x.type === "ice" && x.call_id === offer.call_id && x.recipient_id === me.id).map(x => x.data));
