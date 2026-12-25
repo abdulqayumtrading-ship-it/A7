@@ -93,6 +93,11 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 .group .red{color:#ff6b7a}
 [data-tick]::after{content:attr(data-tick);display:inline-block;margin-left:6px;padding:0 4px;border-radius:8px;background:#0008;color:#ccc;font-size:11px;letter-spacing:-2px}
 [data-tick].seen::after{color:#b39bff;font-weight:700}
+#callBtn{margin-left:auto;flex-shrink:0}
+#call:not([hidden]){display:flex}
+#call{position:fixed;inset:0;z-index:20;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center;padding:24px}
+#call button{padding:16px 24px;border-radius:999px;border:0;color:#fff;font-weight:600}
+#accept{background:#1f9d5c}#hang{background:#d64555}
 </style>
 </head>
 <body>
@@ -159,7 +164,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
   </section>
 
   <section id="chat" class="screen" hidden>
-    <div class="row"><button id="back" type="button" aria-label="Назад"><svg width="30" height="24" viewBox="0 0 40 32" fill="currentColor" aria-hidden="true"><path d="M0 16 16 0v8h18v16H16v8zM35 8h2v16h-2zM38 8h2v16h-2z"/></svg></button><div id="peerAva"></div><h2><span id="peerName"></span><small id="status"></small></h2></div>
+    <div class="row"><button id="back" type="button" aria-label="Назад"><svg width="30" height="24" viewBox="0 0 40 32" fill="currentColor" aria-hidden="true"><path d="M0 16 16 0v8h18v16H16v8zM35 8h2v16h-2zM38 8h2v16h-2z"/></svg></button><div id="peerAva"></div><h2><span id="peerName"></span><small id="status"></small></h2><button type="button" id="callBtn" class="round" aria-label="Аудиозвонок">📞</button></div>
     <form id="memberForm" class="row" hidden>
       <input id="member" placeholder="Логин участника">
       <button>Добавить</button>
@@ -178,6 +183,12 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 
   <nav id="tabs" hidden><button type="button" id="tabChats" class="on">💬<br>Чаты</button><button type="button" id="tabContacts">👥<br>Контакты</button><button type="button" id="tabCalls">📞<br>Звонки</button><button type="button" id="tabProfile">⚙️<br>Настройки</button></nav>
   <div id="sheet" hidden><div><button type="button" id="del">Удалить чат у меня</button><button type="button" id="block">Заблокировать</button><button type="button" id="cancel">Отмена</button></div></div>
+  <div id="call" hidden>
+    <h2 id="callName"></h2>
+    <p id="callState" role="status"></p>
+    <div class="row"><button type="button" id="accept">Принять</button><button type="button" id="hang">Завершить</button></div>
+    <audio id="remote" autoplay playsinline></audio>
+  </div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
@@ -597,6 +608,7 @@ function openChat(u) {
   peer = u;
   note();
   $("peerName").textContent = u.display_name;
+  $("callBtn").hidden = !!u.group;
   $("peerAva").replaceChildren(avatar(u.display_name, u.avatar_path));
   if (u.group) $("peerAva").firstElementChild.textContent = "👥";
   $("messages").replaceChildren();
@@ -625,12 +637,16 @@ async function enter(user) {
     .on("postgres_changes",
       { event: "INSERT", schema: "public", table: "group_messages" },
       p => { onGroupMessage(p.new); if (!$("people").hidden) renderList(); })
+    .on("postgres_changes",
+      { event: "INSERT", schema: "public", table: "call_signals", filter: "recipient_id=eq." + user.id },
+      p => onSignal(p.new))
     .subscribe(status => { if (status === "SUBSCRIBED" && peer) loadMessages(); });
   renderList();
   startPresence(user.id);
 }
 
 function leave() {
+  endCall(true);
   pendingShot = null;
   if (presence) db.removeChannel(presence);
   presence = null;
@@ -791,7 +807,128 @@ $("shot").onchange = async e => {
   note("Фото готово. Нажмите на чат, куда отправить.");
 };
 $("secret").onclick = () => note("Секретный чат ещё не готов: шифрование сделаем отдельным этапом.");
-$("tabCalls").onclick = () => note("Звонки ещё не готовы: это отдельный этап.");
+$("tabCalls").onclick = () => note("Чтобы позвонить, откройте чат и нажмите 📞.");
+let call = null;
+const earlyIce = new Map();
+const signal = (to, id, type, data = null) =>
+  db.from("call_signals").insert({ recipient_id: to, call_id: id, type, data });
+
+function callScreen(name, state, incoming) {
+  $("callName").textContent = name;
+  $("callState").textContent = state;
+  $("accept").hidden = !incoming;
+  $("hang").textContent = incoming ? "Отклонить" : "Завершить";
+  $("call").hidden = false;
+}
+
+function endCall(tell, message) {
+  const c = call;
+  if (!c) return;
+  call = null;
+  clearTimeout(c.timer);
+  if (tell) signal(c.other, c.id, "end").then(() => {});
+  if (c.pc) c.pc.close();
+  if (c.stream) c.stream.getTracks().forEach(t => t.stop());
+  earlyIce.delete(c.id);
+  $("remote").srcObject = null;
+  $("call").hidden = true;
+  note(message);
+}
+
+async function connect(c) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  if (call !== c) {
+    stream.getTracks().forEach(t => t.stop());
+    return false;
+  }
+  c.stream = stream;
+  const pc = c.pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+  stream.getTracks().forEach(t => pc.addTrack(t, stream));
+  pc.ontrack = e => {
+    $("remote").srcObject = e.streams[0];
+    $("remote").play().catch(() => {});
+  };
+  pc.onicecandidate = e => e.candidate && signal(c.other, c.id, "ice", e.candidate.toJSON()).then(() => {});
+  pc.onconnectionstatechange = () => {
+    if (call !== c) return;
+    if (pc.connectionState === "connected") {
+      clearTimeout(c.timer);
+      $("callState").textContent = "Идёт разговор";
+    }
+    if (pc.connectionState === "failed") endCall(true, "Не удалось соединиться. Попробуйте другую сеть (Wi-Fi).");
+  };
+  return true;
+}
+
+async function addIce(c) {
+  if (!c.pc || !c.pc.remoteDescription) return;
+  const list = earlyIce.get(c.id) || [];
+  earlyIce.delete(c.id);
+  for (const x of list) await c.pc.addIceCandidate(x).catch(() => {});
+}
+
+$("callBtn").onclick = async () => {
+  if (call || !peer || peer.group) return;
+  cancelVoice();
+  const c = call = { id: crypto.randomUUID(), other: peer.id };
+  callScreen(peer.display_name, "Вызов…", false);
+  c.timer = setTimeout(() => endCall(true, "Нет ответа."), 45000);
+  try {
+    if (!await connect(c)) return;
+    await c.pc.setLocalDescription(await c.pc.createOffer());
+    const { error } = await signal(c.other, c.id, "offer", { type: "offer", sdp: c.pc.localDescription.sdp });
+    if (error) throw error;
+  } catch (e) {
+    if (call === c) endCall(false, "Звонок не начался: " + e.message);
+  }
+};
+
+$("accept").onclick = async () => {
+  const c = call;
+  if (!c || !c.offer) return;
+  $("accept").hidden = true;
+  $("hang").textContent = "Завершить";
+  $("callState").textContent = "Соединяем…";
+  clearTimeout(c.timer);
+  c.timer = setTimeout(() => endCall(true, "Не удалось соединиться."), 30000);
+  try {
+    if (!await connect(c)) return;
+    await c.pc.setRemoteDescription(c.offer);
+    await addIce(c);
+    await c.pc.setLocalDescription(await c.pc.createAnswer());
+    const { error } = await signal(c.other, c.id, "answer", { type: "answer", sdp: c.pc.localDescription.sdp });
+    if (error) throw error;
+  } catch (e) {
+    if (call === c) endCall(true, "Не получилось ответить: " + e.message);
+  }
+};
+
+$("hang").onclick = () => endCall(true, "Звонок завершён.");
+
+async function onSignal(s) {
+  if (s.type === "ice") {
+    if (!earlyIce.has(s.call_id)) earlyIce.set(s.call_id, []);
+    earlyIce.get(s.call_id).push(s.data);
+    if (call && call.id === s.call_id) await addIce(call);
+  } else if (s.type === "offer") {
+    const block = await db.from("blocks").select("blocked_id").eq("blocked_id", s.sender_id);
+    if (block.data && block.data.length) return;
+    if (call) return void await signal(s.sender_id, s.call_id, "end");
+    const c = call = { id: s.call_id, other: s.sender_id, offer: s.data };
+    c.timer = setTimeout(() => endCall(false, "Пропущенный звонок."), 45000);
+    callScreen("Входящий звонок", "", true);
+    const { data } = await db.from("profiles").select("display_name").eq("id", s.sender_id).single();
+    if (call === c && data) $("callName").textContent = data.display_name;
+  } else if (call && call.id === s.call_id && s.sender_id === call.other) {
+    if (s.type === "end") endCall(false, "Звонок завершён.");
+    else if (call.pc) {
+      await call.pc.setRemoteDescription(s.data);
+      $("callState").textContent = "Соединяем…";
+      await addIce(call);
+    }
+  }
+}
+
 $("cancel").onclick = () => $("sheet").hidden = true;
 $("del").onclick = async () => {
   if ($("del").textContent !== "Точно удалить?") return $("del").textContent = "Точно удалить?";
