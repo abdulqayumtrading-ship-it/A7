@@ -68,6 +68,23 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #tabs{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:6px}
 #tabs button{background:none;border:0;color:#8d8da8}
 #tabs button.on{color:var(--accent);font-weight:700}
+#back{background:none;border:0;padding:8px 4px;display:flex;color:var(--text)}
+#peerAva{flex-shrink:0}
+#peerAva .ava{width:46px;height:46px}
+.round{width:50px;height:50px;border-radius:50%;padding:0;flex-shrink:0}.glow{border-color:var(--accent);box-shadow:0 0 14px #8b6cff88}
+#quick button{flex:1;border-radius:20px;padding:16px 8px;font-size:14px}
+#tabs button{font-size:12px;padding:8px 0}
+.sw{position:relative;overflow:hidden;border-radius:22px;flex-shrink:0}
+.sw .act{position:absolute;top:0;bottom:0;display:flex;width:168px;visibility:hidden}
+.sw .act button{flex:1;border:0;border-radius:0;padding:4px;font-size:12px;background:#33334a}
+.sw .act button.hi{background:var(--accent)}
+.sw .l{left:0}.sw .r{right:0}
+#chats .sw .item{width:100%;position:relative;touch-action:pan-y;transition:transform .2s}
+.badge{display:inline-block;min-width:22px;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;text-align:center;padding:2px 6px}
+.side{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#sheet{position:fixed;inset:0;background:#0009;display:flex;align-items:flex-end;z-index:5}
+#sheet>div{width:100%;max-width:520px;margin:auto auto 0;padding:12px 12px 28px;display:flex;flex-direction:column;gap:8px}
+#del,#block{color:#ff6b7a}
 </style>
 </head>
 <body>
@@ -90,9 +107,11 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
   </section>
 
   <section id="people" class="screen" hidden>
-    <h2 style="flex:none;font-size:28px">Чаты</h2>
+    <div class="row"><h2 id="listTitle">Чаты</h2>
+      <button type="button" class="round" id="camera" aria-label="Камера">📷</button>
+      <button type="button" class="round glow" id="compose" aria-label="Новое сообщение">✏️</button></div>
     <input id="search" placeholder="Поиск по логину…">
-    <button type="button" id="newGroup"><span>👥 Создать группу</span><span>›</span></button>
+    <div id="quick" class="row"><button type="button" id="newGroup">👥 Создать группу ›</button><button type="button" id="secret">🔒 Секретный чат ›</button></div>
     <form id="groupForm" class="row" hidden>
       <input id="groupName" placeholder="Название новой группы" maxlength="60">
       <button>Создать</button>
@@ -126,7 +145,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
   </section>
 
   <section id="chat" class="screen" hidden>
-    <div class="row"><button id="back">Назад</button><h2><span id="peerName"></span><small id="status"></small></h2></div>
+    <div class="row"><button id="back" type="button" aria-label="Назад"><svg width="30" height="24" viewBox="0 0 40 32" fill="currentColor" aria-hidden="true"><path d="M0 16 16 0v8h18v16H16v8zM35 8h2v16h-2zM38 8h2v16h-2z"/></svg></button><div id="peerAva"></div><h2><span id="peerName"></span><small id="status"></small></h2></div>
     <form id="memberForm" class="row" hidden>
       <input id="member" placeholder="Логин участника">
       <button>Добавить</button>
@@ -141,7 +160,8 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     </form>
   </section>
 
-  <nav id="tabs" hidden><button type="button" id="tabChats" class="on">💬 Чаты</button><button type="button" id="tabProfile">👤 Профиль</button></nav>
+  <nav id="tabs" hidden><button type="button" id="tabChats" class="on">💬<br>Чаты</button><button type="button" id="tabContacts">👥<br>Контакты</button><button type="button" id="tabCalls">📞<br>Звонки</button><button type="button" id="tabProfile">⚙️<br>Настройки</button></nav>
+  <div id="sheet" hidden><div><button type="button" id="del">Удалить чат у меня</button><button type="button" id="block">Заблокировать</button><button type="button" id="cancel">Отмена</button></div></div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
@@ -156,7 +176,8 @@ let db, me = null, peer = null, channel = null;
 function show(screen) {
   ["auth", "people", "chat", "profile", "card"].forEach(id => $(id).hidden = id !== screen);
   $("tabs").hidden = screen !== "people" && screen !== "profile";
-  $("tabChats").classList.toggle("on", screen === "people");
+  $("tabChats").classList.toggle("on", screen === "people" && !contacts);
+  $("tabContacts").classList.toggle("on", screen === "people" && contacts);
   $("tabProfile").classList.toggle("on", screen === "profile");
 }
 
@@ -322,6 +343,70 @@ const userItem = (u, last) => {
 };
 
 let listRun = 0;
+let states = new Map(), showArchive = false, contacts = false, sheetChat = null, blocked = new Set();
+const SINCE = "2026-12-25T00:00:00Z";
+const stateOf = id => states.get(String(id)) || {};
+async function setState(id, changes) {
+  const row = { user_id: me.id, chat_id: String(id), ...changes };
+  states.set(String(id), { ...stateOf(id), ...row });
+  const { error } = await db.from("chat_state").upsert(row);
+  if (error) note("Не сохранено: " + error.message);
+}
+const markRead = id => setState(id, { read_at: new Date().toISOString(), unread: false });
+
+function swipeRow(el, id, group) {
+  const s = stateOf(id), box = document.createElement("div");
+  box.className = "sw";
+  const side = (cls, list) => {
+    const d = document.createElement("div");
+    d.className = "act " + cls;
+    list.forEach(([text, fn, hi]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = text; b.onclick = fn;
+      if (hi) b.className = "hi";
+      d.append(b);
+    });
+    return d;
+  };
+  const done = async changes => { await setState(id, changes); renderList(); };
+  const left = side("l", [["Непрочитанное", () => done({ unread: true }), true],
+    [s.pinned ? "Открепить" : "Закрепить", () => done({ pinned: !s.pinned })]]);
+  const right = side("r", [["••• Ещё", () => {
+      sheetChat = { id, group };
+      $("block").hidden = !!group;
+      $("block").textContent = blocked.has(id) ? "Разблокировать" : "Заблокировать";
+      $("del").textContent = "Удалить чат у меня";
+      $("sheet").hidden = false;
+    }], [s.archived ? "Из архива" : "В архив", () => done({ archived: !s.archived }), true]]);
+  let x0, y0, from = 0, pos = 0, moved = false;
+  const move = v => {
+    pos = v; el.style.transform = `translateX(${v}px)`;
+    left.style.visibility = v > 0 ? "visible" : "hidden";
+    right.style.visibility = v < 0 ? "visible" : "hidden";
+  };
+  el.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; from = pos; moved = false; }, { passive: true });
+  el.addEventListener("touchmove", e => {
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (!moved && (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy))) return;
+    moved = true;
+    move(Math.max(-168, Math.min(168, from + dx)));
+  }, { passive: true });
+  el.addEventListener("touchend", () => { if (moved) move(pos > 60 ? 168 : pos < -60 ? -168 : 0); });
+  const open = el.onclick;
+  el.onclick = () => { if (moved || pos) { moved = false; return move(0); } open(); };
+  box.append(left, right, el);
+  return box;
+}
+
+function badge(el, id, msgs) {
+  const s = stateOf(id), since = Date.parse(s.read_at || SINCE);
+  const n = msgs.filter(m => m.sender_id !== me.id && Date.parse(m.created_at) > since).length;
+  if (!n && !s.unread) return;
+  const side = document.createElement("div"), mark = document.createElement("span");
+  side.className = "side"; mark.className = "badge"; mark.textContent = n || "•";
+  side.append(el.querySelector("time"), mark);
+  el.append(side);
+}
 async function renderList() {
   if (!me) return;
   const run = ++listRun;
@@ -331,6 +416,7 @@ async function renderList() {
   const newest = table => db.from(table).select("*").order("id", { ascending: false }).limit(300);
   const [found, direct, groups, groupMsgs] = await Promise.all([
     people, newest("messages"), db.from("groups").select("*"), newest("group_messages")]);
+  const [st, bl] = await Promise.all([db.from("chat_state").select("*"), db.from("blocks").select("blocked_id")]);
   const failed = [found, direct, groups, groupMsgs].find(r => r.error);
   if (failed) return note("Ошибка списка: " + failed.error.message);
 
@@ -347,21 +433,41 @@ async function renderList() {
   }
   if (run !== listRun || !me) return;
 
+  states = new Map((st.data || []).map(s => [s.chat_id, s]));
+  blocked = new Set((bl.data || []).map(x => x.blocked_id));
   let rows;
-  if (q) rows = found.data.map(u => userItem(u, last.get(u.id)));
+  if (q || contacts) rows = found.data.map(u => userItem(u, last.get(u.id)));
   else {
-    const chats = partners.map(u => ({ m: last.get(u.id), el: userItem(u, last.get(u.id)) }));
+    const chats = [];
+    const add = (id, m, el, group, msgs) => {
+      const s = stateOf(id);
+      if (s.cleared_at && !(m && Date.parse(m.created_at) > Date.parse(s.cleared_at))) return;
+      badge(el, id, msgs);
+      chats.push({ m, s, el: swipeRow(el, id, group) });
+    };
+    partners.forEach(u => add(u.id, last.get(u.id), userItem(u, last.get(u.id)), false,
+      direct.data.filter(m => m.sender_id === u.id)));
     groups.data.forEach(g => {
-      const m = groupMsgs.data.find(x => x.group_id === g.id);
-      chats.push({ m, el: item(g.name, null, m,
-        () => openChat({ id: g.id, display_name: g.name, group: true, created_by: g.created_by })) });
-      chats[chats.length - 1].el.firstElementChild.textContent = "👥";
+      const msgs = groupMsgs.data.filter(x => x.group_id === g.id);
+      const el = item(g.name, null, msgs[0],
+        () => openChat({ id: g.id, display_name: g.name, group: true, created_by: g.created_by }));
+      el.firstElementChild.textContent = "👥";
+      add(g.id, msgs[0], el, true, msgs);
     });
-    chats.sort((a, b) => new Date(b.m?.created_at || 0) - new Date(a.m?.created_at || 0));
-    rows = chats.map(c => c.el).concat(found.data.filter(u => !last.has(u.id)).map(u => userItem(u)));
+    chats.sort((a, b) => !!b.s.pinned - !!a.s.pinned
+      || new Date(b.m?.created_at || 0) - new Date(a.m?.created_at || 0));
+    rows = chats.filter(c => !!c.s.archived === showArchive).map(c => c.el);
+    const count = chats.filter(c => c.s.archived).length;
+    if (count || showArchive) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = showArchive ? "‹ Назад к чатам" : "🗄 Архив (" + count + ")";
+      b.onclick = () => { showArchive = !showArchive; renderList(); };
+      rows.unshift(b);
+    }
   }
   $("chats").replaceChildren(...rows);
-  if (!rows.length) $("chats").textContent = "Пока никого не найдено.";
+  if (!rows.length) $("chats").textContent = contacts || q ? "Никого не найдено." : "Чатов пока нет. Нажмите ✏️.";
 }
 
 async function openProfile() {
@@ -415,13 +521,15 @@ function applySettings() {
 
 const names = {};
 
+const visible = m => !(peer && Date.parse(m.created_at) <= Date.parse(stateOf(peer.id).cleared_at || 0));
+
 async function loadGroupMessages() {
   const gid = peer.id;
   const { data, error } = await db.from("group_messages").select("*, profiles(display_name)")
     .eq("group_id", gid).order("id", { ascending: false }).limit(200);
   if (error) return note("Ошибка загрузки: " + error.message);
   if (!peer || !peer.group || peer.id !== gid) return;
-  data.reverse().forEach(m => { names[m.sender_id] = m.profiles?.display_name; addMessage(m); });
+  data.reverse().filter(visible).forEach(m => { names[m.sender_id] = m.profiles?.display_name; addMessage(m); });
 }
 
 async function onGroupMessage(m) {
@@ -440,16 +548,19 @@ async function loadMessages() {
     .or(`and(sender_id.eq.${me.id},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me.id})`)
     .order("id", { ascending: false }).limit(200);
   if (error) return note("Ошибка загрузки: " + error.message);
-  if (peer && peer.id === other) data.reverse().forEach(addMessage);
+  if (peer && peer.id === other) data.reverse().filter(visible).forEach(addMessage);
 }
 
 function openChat(u) {
   peer = u;
   note();
   $("peerName").textContent = u.display_name;
+  $("peerAva").replaceChildren(avatar(u.display_name, u.avatar_path));
+  if (u.group) $("peerAva").firstElementChild.textContent = "👥";
   $("messages").replaceChildren();
   $("memberForm").hidden = !(u.group && u.created_by === me.id);
   show("chat");
+  markRead(u.id);
   updateStatus();
   loadMessages();
 }
@@ -560,7 +671,7 @@ $("newGroup").onclick = () => {
   if (!$("groupForm").hidden) $("groupName").focus();
 };
 $("search").oninput = () => renderList();
-$("back").onclick = () => { cancelVoice(); peer = null; note(); show("people"); renderList(); };
+$("back").onclick = () => { cancelVoice(); if (peer) markRead(peer.id); peer = null; note(); show("people"); renderList(); };
 
 $("groupForm").onsubmit = async e => {
   e.preventDefault();
@@ -586,7 +697,37 @@ $("memberForm").onsubmit = async e => {
   $("member").value = "";
   note("Участник добавлен.");
 };
-$("tabChats").onclick = () => { note(); show("people"); renderList(); };
+function openList(asContacts) {
+  contacts = asContacts; showArchive = false; note(); show("people");
+  $("listTitle").textContent = contacts ? "Контакты" : "Чаты";
+  $("quick").hidden = contacts;
+  $("tabChats").classList.toggle("on", !contacts);
+  $("tabContacts").classList.toggle("on", contacts);
+  renderList();
+}
+$("tabChats").onclick = () => openList(false);
+$("tabContacts").onclick = () => openList(true);
+$("compose").onclick = () => { openList(true); $("search").focus(); };
+$("camera").onclick = () => note("Камера будет на следующем этапе.");
+$("secret").onclick = () => note("Секретный чат ещё не готов: шифрование сделаем отдельным этапом.");
+$("tabCalls").onclick = () => note("Звонки ещё не готовы: это отдельный этап.");
+$("cancel").onclick = () => $("sheet").hidden = true;
+$("del").onclick = async () => {
+  if ($("del").textContent !== "Точно удалить?") return $("del").textContent = "Точно удалить?";
+  $("sheet").hidden = true;
+  await setState(sheetChat.id, { cleared_at: new Date().toISOString(), pinned: false, archived: false, unread: false });
+  renderList();
+};
+$("block").onclick = async () => {
+  $("sheet").hidden = true;
+  const id = sheetChat.id, was = blocked.has(id);
+  const { error } = was
+    ? await db.from("blocks").delete().eq("blocked_id", id)
+    : await db.from("blocks").insert({ blocked_id: id });
+  if (error) return note("Не получилось: " + error.message);
+  note(was ? "Разблокирован." : "Заблокирован.");
+  renderList();
+};
 $("tabProfile").onclick = openProfile;
 $("photoBtn").onclick = () => $("photo").click();
 $("photo").onchange = async e => { await changePhoto(e.target.files[0]); e.target.value = ""; };
@@ -613,6 +754,7 @@ $("peerName").onclick = () => {
   $("cardAbout").textContent = peer.about || "";
   show("card");
 };
+$("peerAva").onclick = () => $("peerName").onclick();
 $("cardBack").onclick = () => show("chat");
 applySettings();
 $("push").onclick = async () => {
