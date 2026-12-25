@@ -168,6 +168,8 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     <form id="sendForm" class="row">
       <button type="button" id="attach" aria-label="Прикрепить файл">📎</button>
       <input id="file" type="file" hidden>
+      <button type="button" id="snap" aria-label="Сделать фото">📷</button>
+      <input id="shot" type="file" accept="image/*" capture="environment" hidden>
       <button type="button" id="mic" aria-label="Голосовое сообщение">🎤</button>
       <input id="text" placeholder="Сообщение" maxlength="2000" autocomplete="off">
       <button class="main" aria-label="Отправить">➤</button>
@@ -604,6 +606,11 @@ function openChat(u) {
   if (!u.group) loadReads().then(paintTicks);
   updateStatus();
   loadMessages();
+  if (pendingShot) {
+    const photo = pendingShot;
+    pendingShot = null;
+    setTimeout(() => confirm("Отправить фото в чат «" + u.display_name + "»?") && sendFile(photo, u), 100);
+  }
 }
 
 async function enter(user) {
@@ -624,6 +631,7 @@ async function enter(user) {
 }
 
 function leave() {
+  pendingShot = null;
   if (presence) db.removeChannel(presence);
   presence = null;
   online = new Set();
@@ -749,7 +757,39 @@ function openList(asContacts) {
 $("tabChats").onclick = () => openList(false);
 $("tabContacts").onclick = () => openList(true);
 $("compose").onclick = () => { openList(true); $("search").focus(); };
-$("camera").onclick = () => note("Камера будет на следующем этапе.");
+let shotFromList = false, pendingShot = null;
+function takePhoto(fromList) {
+  shotFromList = fromList;
+  pendingShot = null;
+  $("shot").click();
+}
+$("camera").onclick = () => takePhoto(true);
+$("snap").onclick = () => takePhoto(false);
+async function shrink(file) {
+  try {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k);
+    c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(done => c.toBlob(done, "image/jpeg", 0.85));
+    return blob ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : file;
+  } catch (e) {
+    return file;
+  }
+}
+$("shot").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const chat = peer, fromList = shotFromList;
+  const photo = await shrink(file);
+  if (!fromList) return sendFile(photo, chat);
+  pendingShot = photo;
+  openList(false);
+  note("Фото готово. Нажмите на чат, куда отправить.");
+};
 $("secret").onclick = () => note("Секретный чат ещё не готов: шифрование сделаем отдельным этапом.");
 $("tabCalls").onclick = () => note("Звонки ещё не готовы: это отдельный этап.");
 $("cancel").onclick = () => $("sheet").hidden = true;
