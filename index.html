@@ -243,7 +243,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 
   <div id="pinBox" hidden>
     <div id="pinLock"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" d="M8 11V8a4 4 0 0 1 8 0v3"/><path fill="currentColor" fill-rule="evenodd" d="M7 10h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zm5 3a1.6 1.6 0 0 0-.8 3v2h1.6v-2a1.6 1.6 0 0 0-.8-3z"/></svg></div>
-    <h2>Замок на чат</h2>
+    <h2 id="pinHead"></h2>
     <p id="pinTitle"></p>
     <div id="pinDots" role="status"><i></i><i></i><i></i><i></i></div>
     <div id="pinPad"><button type="button" data-n="1">1<small>&nbsp;</small></button><button type="button" data-n="2">2<small>ABC</small></button><button type="button" data-n="3">3<small>DEF</small></button><button type="button" data-n="4">4<small>GHI</small></button><button type="button" data-n="5">5<small>JKL</small></button><button type="button" data-n="6">6<small>MNO</small></button><button type="button" data-n="7">7<small>PQRS</small></button><button type="button" data-n="8">8<small>TUV</small></button><button type="button" data-n="9">9<small>WXYZ</small></button><button type="button" id="pinDel" aria-label="Стереть">⌫</button><button type="button" data-n="0">0</button><button type="button" id="pinCancel">Отмена</button></div>
@@ -731,7 +731,10 @@ async function enter(user) {
 }
 
 function leave() {
-  if (me) localStorage.removeItem("a7pin:" + me.id);
+  if (me) {
+    localStorage.removeItem("a7pin:" + me.id);
+    localStorage.removeItem("a7secretpin:" + me.id);
+  }
   $("pinCancel").click();
   secret = null;
   secretPick = false;
@@ -895,7 +898,25 @@ $("shot").onchange = async e => {
   openList(false);
   note("Фото готово. Нажмите на чат, куда отправить.");
 };
-$("secret").onclick = () => {
+async function secretGate() {
+  const key = "a7secretpin:" + me.id, saved = localStorage.getItem(key);
+  const ask = text => askPin(text, "Секретные чаты");
+  const first = await ask(saved ? "Введите 4-значный PIN-код для доступа к секретным чатам" : "Придумайте 4-значный PIN-код для секретных чатов");
+  if (first === null || !me) return false;
+  if (saved) {
+    if (await pinHash("secret", first) === saved) return true;
+    note("Неверный PIN.");
+    return false;
+  }
+  const second = await ask("Повторите PIN-код");
+  if (second === null || !me) return false;
+  if (first !== second) { note("PIN не совпал."); return false; }
+  localStorage.setItem(key, await pinHash("secret", first));
+  return true;
+}
+$("secret").onclick = async () => {
+  note();
+  if (!await secretGate()) return;
   openList(true);
   secretPick = true;
   note("Выберите контакт для секретного чата.");
@@ -1275,9 +1296,10 @@ let pinDone = null, pinValue = "";
 function paintPin() {
   [...$("pinDots").children].forEach((dot, i) => dot.classList.toggle("on", i < pinValue.length));
 }
-function askPin(title) {
+function askPin(title, head = "Замок на чат") {
   if (pinDone) pinDone(null);
   $("pinTitle").textContent = title;
+  $("pinHead").textContent = head;
   pinValue = "";
   paintPin();
   $("pinBox").hidden = false;
