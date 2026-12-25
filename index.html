@@ -642,7 +642,11 @@ async function enter(user) {
     .on("postgres_changes",
       { event: "INSERT", schema: "public", table: "call_signals", filter: "recipient_id=eq." + user.id },
       p => onSignal(p.new))
-    .subscribe(status => { if (status === "SUBSCRIBED" && peer) loadMessages(); });
+    .subscribe(status => {
+      if (status !== "SUBSCRIBED") return;
+      if (peer) loadMessages();
+      checkCall();
+    });
   renderList();
   startPresence(user.id);
 }
@@ -895,6 +899,9 @@ $("callBtn").onclick = async () => {
     await c.pc.setLocalDescription(await c.pc.createOffer());
     const { error } = await signal(c.other, c.id, "offer", { type: "offer", sdp: c.pc.localDescription.sdp });
     if (error) throw error;
+    const sent = await db.from("messages")
+      .insert({ sender_id: me.id, recipient_id: c.other, body: "📞 Аудиозвонок" }).select().single();
+    if (sent.data && peer && peer.id === c.other) addMessage(sent.data);
   } catch (e) {
     if (call === c) endCall(false, "Звонок не начался: " + e.message);
   }
@@ -931,6 +938,7 @@ async function onSignal(s) {
   } else if (s.type === "offer") {
     const block = await db.from("blocks").select("blocked_id").eq("blocked_id", s.sender_id);
     if (block.data && block.data.length) return;
+    if (call && call.id === s.call_id) return;
     if (call) return void await signal(s.sender_id, s.call_id, "end");
     const c = call = { id: s.call_id, other: s.sender_id, offer: s.data };
     c.timer = setTimeout(() => endCall(false, "Пропущенный звонок."), 45000);
@@ -946,6 +954,20 @@ async function onSignal(s) {
     }
   }
 }
+
+async function checkCall() {
+  if (!me || call) return;
+  const since = new Date(Date.now() - 45000).toISOString();
+  const { data } = await db.from("call_signals").select("*").gt("created_at", since).order("id");
+  if (!data || !me || call) return;
+  const done = new Set(data.filter(x => x.type === "end" || x.type === "answer").map(x => x.call_id));
+  const offer = data.filter(x => x.type === "offer" && x.recipient_id === me.id && !done.has(x.call_id)).pop();
+  if (!offer) return;
+  earlyIce.set(offer.call_id, data.filter(x =>
+    x.type === "ice" && x.call_id === offer.call_id && x.recipient_id === me.id).map(x => x.data));
+  await onSignal(offer);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkCall(); });
 
 $("cancel").onclick = () => $("sheet").hidden = true;
 $("del").onclick = async () => {
