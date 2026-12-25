@@ -158,6 +158,28 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #pickPeer{position:absolute;inset:0;z-index:5;background:#03020af2;flex-direction:column;gap:10px;padding:60px 24px;overflow-y:auto}
 #pickPeer button{padding:14px;border-radius:14px;background:#14121f;border:1px solid #2b2740;color:#fff;flex-shrink:0}
 #call .row{border:0;background:none}
+#sendForm{gap:6px}
+#sendForm button,#secretEmoji{flex:0 0 40px;width:40px;height:40px;padding:0;border-radius:50%}
+#sendForm input,#secretForm input{min-width:0;flex:1}
+#mic svg,#recPill svg{width:24px;height:24px;color:#6a40ff}
+#recBar:not([hidden]){display:flex}
+#recBar{align-items:center;gap:10px;margin:8px;padding:8px;border-radius:999px;background:#0e0b1f;border:1px solid #231d45}
+#recBar button{flex:0 0 46px;height:46px;padding:0;border-radius:50%;background:#14121f;border:1px solid #2e2760;color:#fff;font-size:20px}
+#recBar #recSend{background:#4a1fe0;border-color:#7b5cff}
+#recPill{flex:1;height:50px;border-radius:999px;border:1px solid #5b2ee6;box-shadow:inset 14px -8px 22px -8px #7b35ff;display:flex;align-items:center;justify-content:center;gap:12px;color:#fff}
+.voice{display:grid;grid-template-columns:48px 1fr auto;column-gap:10px;align-items:center;width:min(270px,64vw);color:#fff}
+.voice button{grid-row:1/3;width:48px;height:48px;padding:0;border-radius:50%;border:0;background:linear-gradient(#6a40ff,#4a1fe0);color:#fff}
+.voice .wave{grid-column:2/4;display:flex;align-items:center;gap:2px;height:30px;overflow:hidden}
+.voice .wave i{flex:1;max-width:4px;border-radius:3px;background:#8b6cff88}
+.voice .wave i.done{background:#b9a6ff}
+.voice span,.voice small{font-size:12px}
+.voice small{opacity:.7}
+#emojiPanel{background:#0b0918;border-top:1px solid #231d45}
+#emojiGrid{display:grid;grid-template-columns:repeat(8,1fr);height:200px;overflow-y:auto;align-content:start}
+#emojiPanel button{background:none;border:0;padding:6px 0;font-size:24px;min-width:0}
+#emojiTabs{display:flex;justify-content:space-around}
+#emojiTabs button{font-size:20px;border-radius:10px;padding:6px 10px}
+#emojiTabs button.on{background:#2a2350}
 </style>
 </head>
 <body>
@@ -235,10 +257,17 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
       <input id="file" type="file" hidden>
       <button type="button" id="snap" aria-label="Сделать фото">📷</button>
       <input id="shot" type="file" accept="image/*" capture="environment" hidden>
-      <button type="button" id="mic" aria-label="Голосовое сообщение">🎤</button>
+      <button type="button" id="mic" aria-label="Голосовое сообщение"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2" width="7" height="13" rx="3.5" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button>
+      <button type="button" id="emojiBtn" aria-label="Эмодзи">😊</button>
       <input id="text" placeholder="Сообщение" maxlength="2000" autocomplete="off">
       <button class="main" aria-label="Отправить">➤</button>
     </form>
+    <div id="recBar" hidden>
+      <button type="button" id="recCancel" aria-label="Отменить запись">✕</button>
+      <div id="recPill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2" width="7" height="13" rx="3.5" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg><span id="recTime">0:00</span></div>
+      <button type="button" id="recSend" aria-label="Отправить голосовое">➤</button>
+    </div>
+    <div id="emojiPanel" hidden><div id="emojiGrid"></div><div id="emojiTabs"></div></div>
   </section>
 
   <nav id="tabs" hidden><button type="button" id="tabChats" class="on">💬<br>Чаты</button><button type="button" id="tabContacts">👥<br>Контакты</button><button type="button" id="tabCalls">📞<br>Звонки</button><button type="button" id="tabProfile">⚙️<br>Настройки</button></nav>
@@ -249,6 +278,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     <label>Исчезающие сообщения<select id="ttl"><option value="">Выкл.</option><option value="60">1 минута</option><option value="3600">1 час</option><option value="86400">24 часа</option><option value="604800">7 дней</option></select></label>
     <div id="secretMessages" class="list"></div>
     <form id="secretForm" class="row">
+      <button type="button" id="secretEmoji" aria-label="Эмодзи">😊</button>
       <input id="secretText" placeholder="Секретное сообщение" maxlength="2000" autocomplete="off">
       <button class="main" aria-label="Отправить">➤</button>
     </form>
@@ -308,8 +338,50 @@ function addMessage(m) {
   el.textContent = m.group_id && m.sender_id !== me.id
     ? (names[m.sender_id] || "Участник") + ":\n" + m.body : m.body;
   $("messages").append(el);
+  if (m.file_path && m.body.startsWith("🎤")) {
+    el.dataset.at = new Date(m.created_at).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" });
+    el.textContent = "Голосовое сообщение…";
+  }
   if (m.file_path) showFile(el, m);
   $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+const clock = sec => Math.floor(sec / 60) + ":" + String(Math.floor(sec % 60)).padStart(2, "0");
+let playing = null;
+function voiceBubble(url, m, at) {
+  const box = document.createElement("div");
+  box.className = "voice";
+  const play = Object.assign(document.createElement("button"), { type: "button", textContent: "▶" });
+  play.setAttribute("aria-label", "Слушать");
+  const wave = document.createElement("div");
+  wave.className = "wave";
+  let seed = Number(m.id) || 7;
+  for (let i = 0; i < 28; i++) {
+    seed = (seed * 137 + 71) % 997;
+    const bar = document.createElement("i");
+    bar.style.height = 6 + seed % 22 + "px";
+    wave.append(bar);
+  }
+  const total = (m.body.match(/(\d+:\d\d)$/) || [])[1];
+  const time = Object.assign(document.createElement("span"), { textContent: total || "голос" });
+  const sent = Object.assign(document.createElement("small"), { textContent: at || "" });
+  const audio = new Audio(url);
+  const paint = part => [...wave.children].forEach((bar, i) => bar.classList.toggle("done", i < part * 28));
+  play.onclick = () => {
+    if (!audio.paused) return audio.pause();
+    if (playing && playing !== audio) playing.pause();
+    playing = audio;
+    audio.play().catch(() => note("Не удалось воспроизвести."));
+  };
+  audio.onplay = () => play.textContent = "❚❚";
+  audio.onpause = () => play.textContent = "▶";
+  audio.ontimeupdate = () => {
+    time.textContent = clock(audio.currentTime);
+    if (isFinite(audio.duration) && audio.duration) paint(audio.currentTime / audio.duration);
+  };
+  audio.onended = () => { paint(0); time.textContent = total || "голос"; };
+  box.append(play, wave, time, sent);
+  return box;
 }
 
 async function showFile(el, m) {
@@ -324,10 +396,7 @@ async function showFile(el, m) {
   a.target = "_blank";
   a.rel = "noopener";
   if (isVoice) {
-    const audio = document.createElement("audio");
-    audio.controls = true;
-    audio.src = data.signedUrl;
-    return el.replaceChildren(author, audio);
+    return el.replaceChildren(author, voiceBubble(data.signedUrl, m, el.dataset.at));
   }
   if (isImage) {
     const img = document.createElement("img");
@@ -371,22 +440,29 @@ async function toggleVoice() {
     const type = ["audio/mp4", "audio/webm"].find(t => MediaRecorder.isTypeSupported(t));
     const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const parts = [];
+    let started = 0, ticker = 0;
     rec.ondataavailable = e => parts.push(e.data);
     rec.onstop = () => {
       stream.getTracks().forEach(t => t.stop());
       clearTimeout(timer);
       recorder = null;
-      $("mic").textContent = "🎤";
+      clearInterval(ticker);
+      $("recBar").hidden = true;
+      $("sendForm").hidden = false;
       if (rec.cancelled) return;
       const mime = (rec.mimeType || type || "audio/webm").split(";")[0];
       const file = new File(parts, "voice." + (mime.includes("mp4") ? "m4a" : "webm"), { type: mime });
-      sendFile(file, chat, "🎤 Голосовое сообщение");
+      sendFile(file, chat, "🎤 Голосовое сообщение " + clock((Date.now() - started) / 1000));
     };
     const timer = setTimeout(() => rec.state === "recording" && rec.stop(), 180000);
     rec.start();
     recorder = rec;
-    $("mic").textContent = "⏹";
-    note("Идёт запись… Нажмите ⏹, чтобы отправить.");
+    started = Date.now();
+    $("recTime").textContent = "0:00";
+    ticker = setInterval(() => $("recTime").textContent = clock((Date.now() - started) / 1000), 500);
+    $("sendForm").hidden = $("emojiPanel").hidden = true;
+    $("recBar").hidden = false;
+    note();
   } catch (e) {
     note("Нет доступа к микрофону. Разрешите его в настройках.");
   } finally {
@@ -694,6 +770,7 @@ async function loadMessages() {
 }
 
 function openChat(u, unlocked) {
+  $("emojiPanel").hidden = true;
   if (!unlocked && !u.group && pins()[u.id]) return void unlockChat(u);
   if (secretPick && !u.group) return void openSecret(u);
   peer = u;
@@ -831,6 +908,41 @@ $("sendForm").onsubmit = async e => {
 };
 
 $("mic").onclick = toggleVoice;
+$("recSend").onclick = () => recorder && recorder.stop();
+$("recCancel").onclick = () => cancelVoice();
+
+const EMOJI = {
+  "😀": "😀 😁 😂 🤣 😊 😇 🙂 😉 😍 🥰 😘 😋 😜 🤪 😎 🥳 🤩 😏 😒 😞 😔 😟 😢 😭 😤 😠 😡 🤬 😳 🥵 🥶 😱 🤗 🤔 🤭 🤫 😐 😑 🙄 😴 🤒 🤮 🤯 😈 💀 💩",
+  "👍": "👍 👎 👌 🤏 ✌️ 🤞 🤟 🤙 👈 👉 👆 👇 ☝️ ✋ 🖐️ 👋 🤝 🙏 👏 🙌 👊 ✊ 💪 🫵 🤦 🤷",
+  "❤️": "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ❤️‍🔥 💕 💞 💓 💗 💖 💘 💝 💋 ✨ 🔥 💯",
+  "🐶": "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦅 🐺 🐴 🦄 🐝 🦋 🌹 🌸 🌞 🌙 ⭐",
+  "🍎": "🍎 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥝 🍅 🥑 🍞 🧀 🍗 🍖 🍔 🍟 🍕 🌭 🥙 🍜 🍚 🍰 🎂 🍫 🍭 ☕ 🍵 🥤",
+  "⚽": "⚽ 🏀 🏐 🎾 🥊 🏆 🥇 🎮 🎲 🎯 🎵 🎤 🎁 🎉 🚗 🚕 🚌 🚀 ✈️ 🚁 ⛵ 🏠 🕌 📱 💻 💡 💰 📌 📍 🔔 🔕 🇹🇯"
+};
+let emojiTarget = null;
+function emojiTab(name) {
+  $("emojiGrid").replaceChildren(...EMOJI[name].split(" ").map(x =>
+    Object.assign(document.createElement("button"), { type: "button", textContent: x })));
+  [...$("emojiTabs").children].forEach(b => b.classList.toggle("on", b.textContent === name));
+}
+$("emojiTabs").replaceChildren(...Object.keys(EMOJI).map(name => {
+  const b = Object.assign(document.createElement("button"), { type: "button", textContent: name });
+  b.onclick = () => emojiTab(name);
+  return b;
+}));
+function toggleEmoji(input, form) {
+  const panel = $("emojiPanel"), same = emojiTarget === input && !panel.hidden;
+  emojiTarget = input;
+  form.after(panel);
+  panel.hidden = same;
+  if (!same) emojiTab("😀");
+}
+$("emojiGrid").onclick = e => {
+  const b = e.target.closest("button"), input = emojiTarget;
+  if (!b || !input || input.value.length + b.textContent.length > 2000) return;
+  input.setRangeText(b.textContent, input.selectionStart, input.selectionEnd, "end");
+};
+$("emojiBtn").onclick = () => toggleEmoji($("text"), $("sendForm"));
 $("attach").onclick = () => $("file").click();
 $("file").onchange = async e => {
   await sendFile(e.target.files[0]);
@@ -1382,6 +1494,7 @@ $("secretForm").onsubmit = async e => {
   loadSecret();
 };
 setInterval(() => { if (secret && !document.hidden) loadSecret(); }, 15000);
+$("secretEmoji").onclick = () => toggleEmoji($("secretText"), $("secretForm"));
 $("secretBack").onclick = () => { secret = null; note(); show("people"); renderList(); };
 
 const starKey = () => "a7star:" + me.id;
