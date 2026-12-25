@@ -46,22 +46,32 @@ label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #status{display:block;font-size:13px;font-weight:400;color:var(--mute)}
 #tabs{display:flex;gap:8px}#tabs button{flex:1}
 #note{color:var(--accent);min-height:1.4em;margin:0}
+#auth{text-align:center;overflow-y:auto}
+#auth h1{font-size:26px;color:var(--text);margin-top:32px}
+#auth form{flex:1;gap:12px}
+.card{background:var(--panel);border-radius:22px;padding:4px 16px;margin-bottom:auto}
+.card input{border:0;border-radius:0;background:none;padding:16px 0}
+.card input+input{border-top:1px solid var(--line)}
+.pill{border-radius:999px;padding:15px}
+.link{background:none;border:0;color:var(--accent);font-weight:600}
 </style>
 </head>
 <body>
 <main>
   <p id="note" role="status"></p>
 
-  <section id="auth">
-    <h1>A.7</h1>
-    <p>Войдите или создайте аккаунт</p>
+  <section id="auth" class="screen">
+    <h1 id="authTitle">Вход в A.7</h1>
+    <p id="authText">Введите почту и пароль</p>
     <form id="authForm">
-      <input id="email" type="email" placeholder="Почта" required>
-      <input id="password" type="password" placeholder="Пароль (для нового аккаунта от 8 знаков)" minlength="6" required>
-      <input id="username" placeholder="Логин латиницей (для регистрации)">
-      <input id="name" placeholder="Ваше имя (для регистрации)">
-      <button class="main">Войти</button>
-      <button type="button" id="signup">Зарегистрироваться</button>
+      <div class="card">
+        <input id="email" type="email" placeholder="Почта" autocomplete="email" required>
+        <input id="password" type="password" placeholder="Пароль" minlength="6" autocomplete="current-password" required>
+        <input id="password2" type="password" placeholder="Подтвердите пароль" autocomplete="new-password" hidden>
+      </div>
+      <button class="main pill" id="loginBtn">Войти</button>
+      <button class="main pill" type="button" id="signup" hidden>Зарегистрироваться</button>
+      <button class="link" type="button" id="mode">Регистрация</button>
     </form>
   </section>
 
@@ -463,18 +473,47 @@ $("authForm").onsubmit = async e => {
   if (error) note("Не удалось войти: " + error.message);
 };
 
+function setMode(reg) {
+  $("authTitle").textContent = reg ? "Регистрация" : "Вход в A.7";
+  $("authText").textContent = reg ? "Пароль: минимум 8 знаков" : "Введите почту и пароль";
+  $("password2").hidden = !reg;
+  $("password2").required = reg;
+  $("password2").value = "";
+  $("password").autocomplete = reg ? "new-password" : "current-password";
+  $("loginBtn").hidden = reg;
+  $("signup").hidden = !reg;
+  $("mode").textContent = reg ? "У меня уже есть аккаунт" : "Регистрация";
+  note("");
+}
+$("mode").onclick = () => setMode($("signup").hidden);
+// Enter на клавиатуре в режиме регистрации
+$("authForm").addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.tagName === "INPUT" && !$("signup").hidden) {
+    e.preventDefault();
+    $("signup").click();
+  }
+});
+
 $("signup").onclick = async () => {
   if (!db || !$("authForm").reportValidity()) return;
-  const username = $("username").value.trim().toLowerCase();
-  if (!/^[a-z0-9_]{3,20}$/.test(username)) return note("Логин: 3–20 латинских букв, цифр или _");
   if ($("password").value.length < 8) return note("Пароль: минимум 8 знаков.");
+  if ($("password").value !== $("password2").value) return note("Пароли не совпадают.");
   note("Создаём аккаунт…");
-  const { data, error } = await db.auth.signUp({
+  // логин и имя берём из почты
+  const base = $("email").value.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 15) || "user";
+  let username = base.length < 3 ? base + "_a7" : base;
+  const signUp = () => db.auth.signUp({
     email: $("email").value,
     password: $("password").value,
-    options: { data: { username, display_name: $("name").value.trim() || username } }
+    options: { data: { username, display_name: username } }
   });
-  if (error) return note("Не удалось (возможно, логин занят): " + error.message);
+  let { data, error } = await signUp();
+  // если такой логин уже занят, пробуем ещё раз с цифрами
+  if (error && /database error/i.test(error.message)) {
+    username = base + "_" + Math.floor(1000 + Math.random() * 9000);
+    ({ data, error } = await signUp());
+  }
+  if (error) return note("Не удалось зарегистрироваться: " + error.message);
   if (!data.session) note("Проверьте почту и подтвердите адрес, потом войдите.");
 };
 
