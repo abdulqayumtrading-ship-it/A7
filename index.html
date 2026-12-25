@@ -85,6 +85,12 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #sheet{position:fixed;inset:0;background:#0009;display:flex;align-items:flex-end;z-index:5}
 #sheet>div{width:100%;max-width:520px;margin:auto auto 0;padding:12px 12px 28px;display:flex;flex-direction:column;gap:8px}
 #del,#block{color:#ff6b7a}
+#card>*{flex-shrink:0}
+.group{background:var(--panel);border-radius:20px;padding:0 16px;display:flex;flex-direction:column}
+.group:empty{display:none}
+.group button,.group a{background:none;border:0;border-radius:0;text-align:left;padding:15px 0;color:var(--text);overflow-wrap:anywhere}
+.group>*+*{border-top:1px solid var(--line)}
+.group .red{color:#ff6b7a}
 </style>
 </head>
 <body>
@@ -136,12 +142,18 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     <button id="logout">Выйти</button>
   </section>
 
-  <section id="card" class="screen" hidden>
-    <button type="button" id="cardBack">Назад</button>
+  <section id="card" class="screen" hidden style="overflow-y:auto;text-align:center">
+    <div class="row"><button type="button" id="cardBack">‹</button><h2>О контакте</h2></div>
     <div id="cardAva"></div>
-    <h2 id="cardName" style="flex:none;text-align:center"></h2>
-    <p id="cardLogin" style="text-align:center"></p>
-    <p id="cardAbout" style="text-align:center"></p>
+    <h2 id="cardName" style="flex:none"></h2>
+    <p id="cardLogin" style="margin:0"></p>
+    <p id="cardAbout" style="margin:0"></p>
+    <input id="find" type="search" placeholder="🔍 Поиск в чате">
+    <div class="group"><button type="button" id="media">🖼 Медиа и документы</button></div>
+    <div id="results"></div>
+    <div class="group"><button type="button" id="newWith">➕ Создать группу с контактом</button><button type="button" id="addTo">👥 Добавить в группу</button></div>
+    <div class="group"><button type="button" id="share">Поделиться контактом</button><button type="button" id="export">Экспорт чата</button><button type="button" id="clear" class="red">Очистить чат у меня</button></div>
+    <div class="group"><button type="button" id="cardBlock" class="red"></button></div>
   </section>
 
   <section id="chat" class="screen" hidden>
@@ -752,10 +764,103 @@ $("peerName").onclick = () => {
   $("cardName").textContent = peer.display_name;
   $("cardLogin").textContent = "@" + peer.username;
   $("cardAbout").textContent = peer.about || "";
+  $("find").value = "";
+  $("results").replaceChildren();
+  $("clear").textContent = "Очистить чат у меня";
+  blockLabel();
   show("card");
 };
 $("peerAva").onclick = () => $("peerName").onclick();
 $("cardBack").onclick = () => show("chat");
+
+async function history() {
+  const other = peer.id;
+  const { data, error } = await db.from("messages").select("*")
+    .or(`and(sender_id.eq.${me.id},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me.id})`)
+    .order("id", { ascending: false }).limit(1000);
+  if (error) { note("Ошибка: " + error.message); return null; }
+  return data.filter(visible).reverse();
+}
+const when = m => new Date(m.created_at).toLocaleString("ru-RU");
+function results(rows, empty) {
+  const box = document.createElement("div");
+  box.className = "group";
+  if (!rows.length) rows = [Object.assign(document.createElement("p"), { textContent: empty })];
+  box.append(...rows);
+  $("results").replaceChildren(box);
+}
+const button = (text, onclick) => Object.assign(document.createElement("button"), { type: "button", textContent: text, onclick });
+
+let findRun = 0;
+$("find").oninput = async () => {
+  const run = ++findRun, q = $("find").value.trim().toLowerCase();
+  if (!q) return $("results").replaceChildren();
+  const all = await history();
+  if (!all || run !== findRun) return;
+  results(all.filter(m => m.body.toLowerCase().includes(q))
+    .map(m => Object.assign(document.createElement("p"), { textContent: m.body + " · " + when(m) })), "Ничего не найдено.");
+};
+$("media").onclick = async () => {
+  const all = await history();
+  if (!all) return;
+  const files = all.filter(m => m.file_path).reverse().slice(0, 50);
+  const rows = await Promise.all(files.map(async m => {
+    const { data } = await db.storage.from("chat-files").createSignedUrl(m.file_path, 3600);
+    return Object.assign(document.createElement("a"), { textContent: m.body + " · " + when(m), href: data?.signedUrl || "#", target: "_blank", rel: "noopener" });
+  }));
+  results(rows, "Файлов пока нет.");
+};
+const addMember = async gid => {
+  const { error } = await db.from("group_members").insert({ group_id: gid, user_id: peer.id });
+  note(error ? "Не добавлен (возможно, уже в группе): " + error.message : "Добавлен в группу.");
+};
+$("newWith").onclick = () => {
+  const input = Object.assign(document.createElement("input"), { placeholder: "Название группы", maxLength: 60 });
+  results([input, button("Создать", async () => {
+    const name = input.value.trim();
+    if (!name) return note("Введите название группы.");
+    const { data, error } = await db.from("groups").insert({ name }).select().single();
+    if (error) return note("Группа не создана: " + error.message);
+    $("results").replaceChildren();
+    await addMember(data.id);
+  })], "");
+};
+$("addTo").onclick = async () => {
+  const { data, error } = await db.from("groups").select("*").eq("created_by", me.id);
+  if (error) return note("Ошибка: " + error.message);
+  results(data.map(g => button(g.name, () => addMember(g.id))), "У вас нет своих групп.");
+};
+$("share").onclick = async () => {
+  const text = "Мой контакт в A.7: @" + peer.username + " " + location.origin + location.pathname;
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); note("Скопировано."); }
+  } catch (e) {}
+};
+$("export").onclick = async () => {
+  const all = await history();
+  if (!all) return;
+  const text = all.map(m => `[${when(m)}] ${m.sender_id === me.id ? "Я" : peer.display_name}: ${m.body}`).join("\n");
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "chat-" + peer.username + ".txt" });
+  a.click();
+};
+$("clear").onclick = async () => {
+  if ($("clear").textContent !== "Точно очистить?") return $("clear").textContent = "Точно очистить?";
+  await setState(peer.id, { cleared_at: new Date().toISOString(), unread: false });
+  $("messages").replaceChildren();
+  $("clear").textContent = "Очистить чат у меня";
+  note("Чат очищен.");
+};
+const blockLabel = () => $("cardBlock").textContent = blocked.has(peer.id) ? "Разблокировать" : "Заблокировать";
+$("cardBlock").onclick = async () => {
+  const was = blocked.has(peer.id);
+  const { error } = was
+    ? await db.from("blocks").delete().eq("blocked_id", peer.id)
+    : await db.from("blocks").insert({ blocked_id: peer.id });
+  if (error) return note("Не получилось: " + error.message);
+  was ? blocked.delete(peer.id) : blocked.add(peer.id);
+  blockLabel();
+};
 applySettings();
 $("push").onclick = async () => {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !window.Notification)
