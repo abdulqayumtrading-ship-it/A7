@@ -6,9 +6,9 @@
 <title>A.7 Мессенджер</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#101522">
+<meta name="theme-color" content="#04040c">
 <style>
-:root{color-scheme:dark;--bg:#101522;--panel:#1a2133;--line:#2c3650;--text:#eef1f8;--mute:#98a3bd;--accent:#ffb547}
+:root{color-scheme:dark;--bg:#04040c;--panel:#10101e;--line:#23233a;--text:#eef1f8;--mute:#98a3bd;--accent:#8b6cff}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
@@ -19,7 +19,7 @@ h2{margin:0;font-size:18px;flex:1}
 input,button{font:inherit;border-radius:12px;padding:12px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
 input{width:100%;min-width:0}
 button{cursor:pointer}
-button.main{background:var(--accent);border-color:var(--accent);color:#1b1304;font-weight:600}
+button.main{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 button:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
 form{display:flex;flex-direction:column;gap:10px}
 .row{display:flex;flex-direction:row;gap:8px;align-items:center}
@@ -54,6 +54,20 @@ label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .card input+input{border-top:1px solid var(--line)}
 .pill{border-radius:999px;padding:15px}
 .link{background:none;border:0;color:var(--accent);font-weight:600}
+body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),radial-gradient(100% 45% at 0 100%,#19134a 0,transparent 70%),var(--bg);background-attachment:fixed}
+#people h2{font-size:38px!important}
+#search{border-radius:18px;padding:15px 18px}
+#newGroup{display:flex;justify-content:space-between;align-items:center;border-radius:20px;padding:18px;flex-shrink:0}
+#chats{gap:10px}
+#chats .item{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:12px}
+.ava{width:58px;height:58px}
+.item b{font-size:18px}
+.ava.online{box-shadow:none;overflow:visible;position:relative}
+.ava.online img{border-radius:50%}
+.ava.online::after{content:"";position:absolute;right:1px;bottom:1px;width:13px;height:13px;border-radius:50%;background:#3ddc84;border:2px solid var(--panel)}
+#tabs{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:6px}
+#tabs button{background:none;border:0;color:#8d8da8}
+#tabs button.on{color:var(--accent);font-weight:700}
 </style>
 </head>
 <body>
@@ -77,8 +91,9 @@ label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 
   <section id="people" class="screen" hidden>
     <h2 style="flex:none;font-size:28px">Чаты</h2>
-    <input id="search" placeholder="Найти по логину">
-    <form id="groupForm" class="row">
+    <input id="search" placeholder="Поиск по логину…">
+    <button type="button" id="newGroup"><span>👥 Создать группу</span><span>›</span></button>
+    <form id="groupForm" class="row" hidden>
       <input id="groupName" placeholder="Название новой группы" maxlength="60">
       <button>Создать</button>
     </form>
@@ -126,7 +141,7 @@ label{display:flex;justify-content:space-between;align-items:center;gap:8px}
     </form>
   </section>
 
-  <nav id="tabs" hidden><button type="button" id="tabChats">💬 Чаты</button><button type="button" id="tabProfile">👤 Профиль</button></nav>
+  <nav id="tabs" hidden><button type="button" id="tabChats" class="on">💬 Чаты</button><button type="button" id="tabProfile">👤 Профиль</button></nav>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
@@ -141,6 +156,8 @@ let db, me = null, peer = null, channel = null;
 function show(screen) {
   ["auth", "people", "chat", "profile", "card"].forEach(id => $(id).hidden = id !== screen);
   $("tabs").hidden = screen !== "people" && screen !== "profile";
+  $("tabChats").classList.toggle("on", screen === "people");
+  $("tabProfile").classList.toggle("on", screen === "profile");
 }
 
 function addMessage(m) {
@@ -336,8 +353,9 @@ async function renderList() {
     const chats = partners.map(u => ({ m: last.get(u.id), el: userItem(u, last.get(u.id)) }));
     groups.data.forEach(g => {
       const m = groupMsgs.data.find(x => x.group_id === g.id);
-      chats.push({ m, el: item("👥 " + g.name, null, m,
+      chats.push({ m, el: item(g.name, null, m,
         () => openChat({ id: g.id, display_name: g.name, group: true, created_by: g.created_by })) });
+      chats[chats.length - 1].el.firstElementChild.textContent = "👥";
     });
     chats.sort((a, b) => new Date(b.m?.created_at || 0) - new Date(a.m?.created_at || 0));
     rows = chats.map(c => c.el).concat(found.data.filter(u => !last.has(u.id)).map(u => userItem(u)));
@@ -537,6 +555,10 @@ $("file").onchange = async e => {
   e.target.value = "";
 };
 
+$("newGroup").onclick = () => {
+  $("groupForm").hidden = !$("groupForm").hidden;
+  if (!$("groupForm").hidden) $("groupName").focus();
+};
 $("search").oninput = () => renderList();
 $("back").onclick = () => { cancelVoice(); peer = null; note(); show("people"); renderList(); };
 
