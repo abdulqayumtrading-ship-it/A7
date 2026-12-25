@@ -91,6 +91,8 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 .group button,.group a{background:none;border:0;border-radius:0;text-align:left;padding:15px 0;color:var(--text);overflow-wrap:anywhere}
 .group>*+*{border-top:1px solid var(--line)}
 .group .red{color:#ff6b7a}
+[data-tick]::after{content:attr(data-tick);display:inline-block;margin-left:6px;padding:0 4px;border-radius:8px;background:#0008;color:#ccc;font-size:11px;letter-spacing:-2px}
+[data-tick].seen::after{color:#b39bff;font-weight:700}
 </style>
 </head>
 <body>
@@ -197,6 +199,10 @@ function addMessage(m) {
   if ($("m" + m.id)) return;
   const el = document.createElement("div");
   el.id = "m" + m.id;
+  if (!m.group_id && m.sender_id === me.id) {
+    el.dataset.time = Date.parse(m.created_at);
+    tick(el, m.recipient_id, +el.dataset.time);
+  } else if (m.sender_id !== me.id) unseen = true;
   el.className = "msg" + (m.sender_id === me.id ? " me" : "");
   el.textContent = m.group_id && m.sender_id !== me.id
     ? (names[m.sender_id] || "Участник") + ":\n" + m.body : m.body;
@@ -364,6 +370,26 @@ async function setState(id, changes) {
   const { error } = await db.from("chat_state").upsert(row);
   if (error) note("Не сохранено: " + error.message);
 }
+let reads = new Map(), unseen = false;
+async function loadReads() {
+  const { data } = await db.rpc("readers");
+  reads = new Map((data || []).map(r => [r.reader, Date.parse(r.read_at) || 0]));
+}
+function tick(el, other, time) {
+  const read = (reads.get(other) || 0) >= time;
+  el.dataset.tick = read ? "✓✓" : "✓";
+  el.classList.toggle("seen", read);
+}
+function paintTicks() {
+  if (!peer || peer.group) return;
+  document.querySelectorAll("#messages [data-time]").forEach(el => tick(el, peer.id, +el.dataset.time));
+}
+setInterval(async () => {
+  if (!me || !peer || peer.group || document.hidden) return;
+  if (unseen) { unseen = false; markRead(peer.id); }
+  await loadReads();
+  paintTicks();
+}, 4000);
 const markRead = id => setState(id, { read_at: new Date().toISOString(), unread: false });
 
 function swipeRow(el, id, group) {
@@ -428,7 +454,7 @@ async function renderList() {
   const newest = table => db.from(table).select("*").order("id", { ascending: false }).limit(300);
   const [found, direct, groups, groupMsgs] = await Promise.all([
     people, newest("messages"), db.from("groups").select("*"), newest("group_messages")]);
-  const [st, bl] = await Promise.all([db.from("chat_state").select("*"), db.from("blocks").select("blocked_id")]);
+  const [st, bl] = await Promise.all([db.from("chat_state").select("*"), db.from("blocks").select("blocked_id"), loadReads()]);
   const failed = [found, direct, groups, groupMsgs].find(r => r.error);
   if (failed) return note("Ошибка списка: " + failed.error.message);
 
@@ -455,6 +481,8 @@ async function renderList() {
       const s = stateOf(id);
       if (s.cleared_at && !(m && Date.parse(m.created_at) > Date.parse(s.cleared_at))) return;
       badge(el, id, msgs);
+      const time = el.querySelector("time");
+      if (!group && time && m && m.sender_id === me.id) tick(time, id, Date.parse(m.created_at));
       chats.push({ m, s, el: swipeRow(el, id, group) });
     };
     partners.forEach(u => add(u.id, last.get(u.id), userItem(u, last.get(u.id)), false,
@@ -573,6 +601,7 @@ function openChat(u) {
   $("memberForm").hidden = !(u.group && u.created_by === me.id);
   show("chat");
   markRead(u.id);
+  if (!u.group) loadReads().then(paintTicks);
   updateStatus();
   loadMessages();
 }
