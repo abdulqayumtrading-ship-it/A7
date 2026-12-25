@@ -218,6 +218,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
   <section id="secretScreen" class="screen" hidden>
     <div class="row"><button type="button" id="secretBack" aria-label="Назад">‹</button><h2 id="secretName"></h2></div>
     <p id="secretCode"></p>
+    <label>Исчезающие сообщения<select id="ttl"><option value="">Выкл.</option><option value="60">1 минута</option><option value="3600">1 час</option><option value="86400">24 часа</option><option value="604800">7 дней</option></select></label>
     <div id="secretMessages" class="list"></div>
     <form id="secretForm" class="row">
       <input id="secretText" placeholder="Секретное сообщение" maxlength="2000" autocomplete="off">
@@ -1173,7 +1174,7 @@ async function loadSecret() {
     el.className = "msg" + (m.sender_id === me.id ? " me" : "");
     try {
       const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: toBytes(m.iv) }, chat.key, toBytes(m.body));
-      el.textContent = new TextDecoder().decode(plain);
+      el.textContent = (m.expires_at ? "⏱ " : "") + new TextDecoder().decode(plain);
     } catch (e) {
       el.textContent = "🔒 Нельзя прочитать на этом телефоне";
     }
@@ -1192,12 +1193,13 @@ $("secretForm").onsubmit = async e => {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const body = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chat.key, new TextEncoder().encode(text));
   const { error } = await db.from("secret_messages")
-    .insert({ recipient_id: chat.user.id, iv: toText(iv), body: toText(body) });
+    .insert({ recipient_id: chat.user.id, iv: toText(iv), body: toText(body), ttl: +$("ttl").value || null });
   if (error) return note("Не отправлено: " + error.message);
   $("secretText").value = "";
   note();
   loadSecret();
 };
+setInterval(() => { if (secret && !document.hidden) loadSecret(); }, 15000);
 $("secretBack").onclick = () => { secret = null; note(); show("people"); renderList(); };
 
 const starKey = () => "a7star:" + me.id;
