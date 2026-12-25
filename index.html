@@ -97,6 +97,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #call:not([hidden]){display:flex}
 #call{position:fixed;inset:0;z-index:20;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center;padding:24px}
 #call button{padding:16px 24px;border-radius:999px;border:0;color:#fff;font-weight:600}
+#call #mute,#call #hold{background:#33334a}#call #mute.on,#call #hold.on{background:var(--accent)}
 #accept{background:#1f9d5c}#hang{background:#d64555}
 </style>
 </head>
@@ -187,6 +188,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     <h2 id="callName"></h2>
     <p id="callState" role="status"></p>
     <div class="row"><button type="button" id="accept">Принять</button><button type="button" id="hang">Завершить</button></div>
+    <div class="row" id="callTools"><button type="button" id="mute">🎙 Выкл. микрофон</button><button type="button" id="hold">⏸ Пауза</button></div>
     <audio id="remote" autoplay playsinline></audio>
   </div>
 </main>
@@ -813,7 +815,21 @@ const earlyIce = new Map();
 const signal = (to, id, type, data = null) =>
   db.from("call_signals").insert({ recipient_id: to, call_id: id, type, data });
 
+function applyAudio() {
+  const c = call || {};
+  if (c.stream) c.stream.getAudioTracks().forEach(t => t.enabled = !c.muted && !c.held);
+  $("remote").muted = !!c.held;
+  $("mute").textContent = c.muted ? "🔇 Вкл. микрофон" : "🎙 Выкл. микрофон";
+  $("hold").textContent = c.held ? "▶ Продолжить" : "⏸ Пауза";
+  $("mute").classList.toggle("on", !!c.muted);
+  $("hold").classList.toggle("on", !!c.held);
+}
+$("mute").onclick = () => { if (call) { call.muted = !call.muted; applyAudio(); } };
+$("hold").onclick = () => { if (call) { call.held = !call.held; applyAudio(); } };
+
 function callScreen(name, state, incoming) {
+  applyAudio();
+  $("callTools").hidden = incoming;
   $("callName").textContent = name;
   $("callState").textContent = state;
   $("accept").hidden = !incoming;
@@ -842,6 +858,7 @@ async function connect(c) {
     return false;
   }
   c.stream = stream;
+  applyAudio();
   const pc = c.pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
   pc.ontrack = e => {
@@ -887,6 +904,7 @@ $("accept").onclick = async () => {
   const c = call;
   if (!c || !c.offer) return;
   $("accept").hidden = true;
+  $("callTools").hidden = false;
   $("hang").textContent = "Завершить";
   $("callState").textContent = "Соединяем…";
   clearTimeout(c.timer);
