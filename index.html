@@ -180,9 +180,17 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #emojiTabs{display:flex;justify-content:space-around}
 #emojiTabs button{font-size:20px;border-radius:10px;padding:6px 10px}
 #emojiTabs button.on{background:#2a2350}
+.ic{display:inline-flex;vertical-align:-.2em;filter:drop-shadow(0 0 4px #7b3dff)}
+.ic svg{width:1.2em;height:1.2em}
+#camera,#compose,#callBtn,#videoBtn,#sendForm button:not(.main),#secretEmoji,#call i{background:radial-gradient(circle at 30% 18%,#ffffff2e,transparent 45%),#100a24!important;border:1.5px solid #7b3dff!important;box-shadow:0 0 10px #5b22e6aa,inset -3px -4px 9px #6a2cffaa!important}
+#camera .ic svg,#compose .ic svg{width:26px;height:26px}
+#callBtn .ic svg,#videoBtn .ic svg,#sendForm .ic svg,#secretEmoji .ic svg{width:22px;height:22px}
+#tabs .ic svg{width:24px;height:24px}
+.msg .ic svg{width:22px;height:22px;margin-right:4px}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><linearGradient id="a7g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf9ff"/><stop offset="1" stop-color="#a98cf5"/></linearGradient></svg>
 <main>
   <p id="note" role="status"></p>
 
@@ -237,7 +245,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     <h2 id="cardName" style="flex:none"></h2>
     <p id="cardLogin" style="margin:0"></p>
     <p id="cardAbout" style="margin:0"></p>
-    <input id="find" type="search" placeholder="🔍 Поиск в чате">
+    <input id="find" type="search" placeholder="Поиск в чате">
     <div class="group"><button type="button" id="media">🖼 Медиа и документы</button><button type="button" id="starred">⭐ Избранные</button><button type="button" id="lockChat">🔐 Замок на чат</button></div>
     <div id="results"></div>
     <div class="group"><button type="button" id="newWith">➕ Создать группу с контактом</button><button type="button" id="addTo">👥 Добавить в группу</button></div>
@@ -1068,7 +1076,7 @@ function applyAudio() {
 $("mute").onclick = () => { if (call) { call.muted = !call.muted; applyAudio(); } };
 $("hold").onclick = () => { if (call) { call.held = !call.held; applyAudio(); } };
 
-const CALL_ICON = { phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.500c.6 0 1 .4 1 1 0 1.300.2 2.500.6 3.600.1.3 0 .7-.2 1z"/></svg>', video: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11a1 1 0 0 1 1 1v3.500l5-3.500v10l-5-3.500V17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z"/></svg>', mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 11a6 6 0 0 0 12 0M12 17v4M4 4l16 16"/></svg>', msg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c5.500 0 10 3.600 10 8s-4.500 8-10 8c-1 0-2-.1-2.900-.4L4 21l1.200-4C3.200 15.500 2 13.400 2 11c0-4.400 4.500-8 10-8z"/></svg>' };
+const CALL_ICON = { phone: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="url(#a7g)"><path d="M5 2.5h2.6c.6 0 1.1.4 1.3 1l1 3.6c.1.5 0 1-.4 1.3L8 9.8a13 13 0 0 0 6.2 6.2l1.4-1.5c.3-.4.8-.5 1.3-.4l3.6 1c.6.2 1 .7 1 1.3V19c0 1.400-1.100 2.500-2.500 2.500C10.400 21.500 2.500 13.600 2.500 5A2.500 2.500 0 0 1 5 2.500z"/></svg>', video: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="url(#a7g)"><rect x="1.5" y="6" width="14" height="12" rx="3"/><path d="M17 10.2l4.3-3c.5-.3 1.2 0 1.2.7v8.200c0 .7-.7 1-1.200.7l-4.300-3z"/></svg>', mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 11a6 6 0 0 0 12 0M12 17v4M4 4l16 16"/></svg>', msg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c5.500 0 10 3.600 10 8s-4.500 8-10 8c-1 0-2-.1-2.900-.4L4 21l1.200-4C3.200 15.500 2 13.400 2 11c0-4.400 4.500-8 10-8z"/></svg>' };
 function callFace(name, path) {
   $("callPic").replaceChildren(avatar(name, path, true));
 }
@@ -1779,6 +1787,29 @@ else {
   db.auth.onAuthStateChange((_event, session) =>
     setTimeout(() => session ? enter(session.user) : leave(), 0));
 }
+const UI_ICONS = {"📞": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path d=\"M5 2.5h2.6c.6 0 1.1.4 1.3 1l1 3.6c.1.5 0 1-.4 1.3L8 9.8a13 13 0 0 0 6.2 6.2l1.4-1.5c.3-.4.8-.5 1.3-.4l3.6 1c.6.2 1 .7 1 1.3V19c0 1.400-1.100 2.500-2.500 2.500C10.400 21.500 2.500 13.600 2.500 5A2.500 2.500 0 0 1 5 2.500z\"/></svg>", "🎥": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><rect x=\"1.5\" y=\"6\" width=\"14\" height=\"12\" rx=\"3\"/><path d=\"M17 10.2l4.3-3c.5-.3 1.2 0 1.2.7v8.200c0 .7-.7 1-1.200.7l-4.300-3z\"/></svg>", "📷": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path fill-rule=\"evenodd\" d=\"M8 4h8l1.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2.5zm4 5.500a4 4 0 1 0 0 8 4 4 0 0 0 0-8z\"/></svg>", "✏️": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path d=\"M3 17.3V21h3.7L18 9.7 14.3 6zM19.4 8.3l1.3-1.3a1.4 1.4 0 0 0 0-2L19 3.3a1.4 1.4 0 0 0-2 0l-1.3 1.3z\"/></svg>", "👥": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M1.5 20c0-4 3.400-6 7.500-6s7.500 2 7.500 6z\"/><circle cx=\"17\" cy=\"9\" r=\"3\"/><path d=\"M17.500 14c3 .2 5 2 5 5h-4.300c-.2-2-1-3.700-2.400-4.700z\"/></svg>", "💬": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path d=\"M12 3c5.500 0 10 3.600 10 8s-4.500 8-10 8c-1 0-2-.1-2.900-.4L4 21l1.2-4C3.2 15.500 2 13.4 2 11c0-4.400 4.500-8 10-8z\"/></svg>", "⚙️": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><circle cx=\"12\" cy=\"12\" r=\"6\" fill=\"none\" stroke=\"url(#a7g)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path fill=\"none\" stroke=\"url(#a7g)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2\"/></svg>", "🔒": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><rect x=\"5\" y=\"10\" width=\"14\" height=\"11\" rx=\"3\"/><path fill=\"none\" stroke=\"url(#a7g)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 10V8a4 4 0 0 1 8 0v2\"/></svg>", "📎": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path fill=\"none\" stroke=\"url(#a7g)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.500a3.300 3.300 0 0 1 4.700 4.700L9.7 17.200a1.700 1.700 0 0 1-2.400-2.400L15 7\"/></svg>", "😊": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"none\" stroke=\"url(#a7g)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"9\" cy=\"10\" r=\"1.3\"/><circle cx=\"15\" cy=\"10\" r=\"1.3\"/><path fill=\"none\" stroke=\"url(#a7g)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 14.500c2 2.500 6 2.500 8 0\"/></svg>", "🎤": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><rect x=\"8.500\" y=\"2\" width=\"7\" height=\"13\" rx=\"3.500\"/><path fill=\"none\" stroke=\"url(#a7g)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5 11a7 7 0 0 0 14 0M12 18v4\"/></svg>", "🔔": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path d=\"M12 2a6 6 0 0 0-6 6v5l-2 3v1h16v-1l-2-3V8a6 6 0 0 0-6-6zM9.500 19a2.500 2.500 0 0 0 5 0z\"/></svg>", "🖼": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path fill-rule=\"evenodd\" d=\"M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 13h16l-5-7-4 5-3-3z\"/></svg>", "⭐": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path d=\"M12 2.500l2.900 6 6.600.9-4.800 4.600 1.200 6.500-5.900-3.200-5.900 3.200 1.200-6.500L2.500 9.400l6.600-.9z\"/></svg>", "➕": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path fill=\"none\" stroke=\"url(#a7g)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 5v14M5 12h14\"/></svg>", "📄": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path d=\"M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z\"/></svg>", "🗄": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><path d=\"M3 4h18v5H3zM4 10h16v10H4zm5 2v2h6v-2z\" fill-rule=\"evenodd\"/></svg>", "🔐": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"url(#a7g)\"><rect x=\"5\" y=\"10\" width=\"14\" height=\"11\" rx=\"3\"/><path fill=\"none\" stroke=\"url(#a7g)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 10V8a4 4 0 0 1 8 0v2\"/></svg>"};
+const UI_PARTS = "#tabs button, #quick button, #camera, #compose, #callBtn, #videoBtn, #sendForm button, #secretEmoji, #card .group button, #push, .ava, #secretName";
+const UI_TEXT = /(🎥 Видеозвонок|📞 Аудиозвонок|🎤 Голосовое сообщение[ 0-9:]*|🔐 Закрыто замком)$/;
+const UI_FIND = new RegExp("(" + Object.keys(UI_ICONS).join("|") + ")\\uFE0F?", "g");
+function iconize(node) {
+  if (node.nodeType === 1) return void [...node.childNodes].forEach(iconize);
+  const box = node.parentElement;
+  if (node.nodeType !== 3 || !box || box.closest("#emojiPanel, .ic, script, style, textarea")) return;
+  if (!box.closest(UI_PARTS) && !UI_TEXT.test(node.data)) return;
+  const parts = node.data.split(UI_FIND);
+  if (parts.length < 2) return;
+  node.replaceWith(...parts.map((part, i) => {
+    if (!(i % 2)) return part;
+    const icon = document.createElement("span");
+    icon.className = "ic";
+    icon.innerHTML = UI_ICONS[part] || UI_ICONS[part + "\uFE0F"];
+    return icon;
+  }));
+}
+iconize(document.body);
+new MutationObserver(list => list.forEach(m =>
+  m.type === "characterData" ? iconize(m.target) : m.addedNodes.forEach(iconize)
+)).observe(document.body, { childList: true, characterData: true, subtree: true });
 </script>
 </body>
 </html>
