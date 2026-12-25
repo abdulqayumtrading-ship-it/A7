@@ -126,6 +126,8 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #call #callTools{gap:6px;flex-wrap:nowrap}
 #call #callTools button{width:25%;font-size:12px}
 #call.video.live #callName{margin-top:auto!important}
+#secretCode{margin:0;text-align:center;color:var(--mute);font-size:13px}
+#secretBack{width:44px;height:44px;border-radius:50%;padding:0;flex-shrink:0;font-size:26px}
 </style>
 </head>
 <body>
@@ -211,6 +213,16 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 
   <nav id="tabs" hidden><button type="button" id="tabChats" class="on">💬<br>Чаты</button><button type="button" id="tabContacts">👥<br>Контакты</button><button type="button" id="tabCalls">📞<br>Звонки</button><button type="button" id="tabProfile">⚙️<br>Настройки</button></nav>
   <div id="sheet" hidden><div><button type="button" id="del">Удалить чат у меня</button><button type="button" id="block">Заблокировать</button><button type="button" id="cancel">Отмена</button></div></div>
+  <section id="secretScreen" class="screen" hidden>
+    <div class="row"><button type="button" id="secretBack" aria-label="Назад">‹</button><h2 id="secretName"></h2></div>
+    <p id="secretCode"></p>
+    <div id="secretMessages" class="list"></div>
+    <form id="secretForm" class="row">
+      <input id="secretText" placeholder="Секретное сообщение" maxlength="2000" autocomplete="off">
+      <button class="main" aria-label="Отправить">➤</button>
+    </form>
+  </section>
+
   <div id="call" hidden>
     <video id="remoteVideo" autoplay playsinline muted></video>
     <video id="localVideo" autoplay playsinline muted></video>
@@ -233,7 +245,7 @@ const note = t => $("note").textContent = t || "";
 let db, me = null, peer = null, channel = null;
 
 function show(screen) {
-  ["auth", "people", "chat", "profile", "card"].forEach(id => $(id).hidden = id !== screen);
+  ["auth", "people", "chat", "profile", "card", "secretScreen"].forEach(id => $(id).hidden = id !== screen);
   $("tabs").hidden = screen !== "people" && screen !== "profile";
   $("tabChats").classList.toggle("on", screen === "people" && !contacts);
   $("tabContacts").classList.toggle("on", screen === "people" && contacts);
@@ -637,6 +649,7 @@ async function loadMessages() {
 }
 
 function openChat(u) {
+  if (secretPick && !u.group) return void openSecret(u);
   peer = u;
   note();
   $("peerName").textContent = u.display_name;
@@ -672,6 +685,9 @@ async function enter(user) {
     .on("postgres_changes",
       { event: "INSERT", schema: "public", table: "call_signals", filter: "recipient_id=eq." + user.id },
       p => onSignal(p.new))
+    .on("postgres_changes",
+      { event: "INSERT", schema: "public", table: "secret_messages", filter: "recipient_id=eq." + user.id },
+      p => { if (secret && p.new.sender_id === secret.user.id && !blocked.has(secret.user.id)) loadSecret(); })
     .subscribe(status => {
       if (status !== "SUBSCRIBED") return;
       if (peer) loadMessages();
@@ -679,9 +695,12 @@ async function enter(user) {
     });
   renderList();
   startPresence(user.id);
+  myKeys().catch(() => {});
 }
 
 function leave() {
+  secret = null;
+  secretPick = false;
   endCall(true);
   pendingShot = null;
   if (presence) db.removeChannel(presence);
@@ -799,7 +818,7 @@ $("memberForm").onsubmit = async e => {
   note("Участник добавлен.");
 };
 function openList(asContacts) {
-  contacts = asContacts; showArchive = false; note(); show("people");
+  secretPick = false; contacts = asContacts; showArchive = false; note(); show("people");
   $("listTitle").textContent = contacts ? "Контакты" : "Чаты";
   $("quick").hidden = contacts;
   $("tabChats").classList.toggle("on", !contacts);
@@ -842,7 +861,11 @@ $("shot").onchange = async e => {
   openList(false);
   note("Фото готово. Нажмите на чат, куда отправить.");
 };
-$("secret").onclick = () => note("Секретный чат ещё не готов: шифрование сделаем отдельным этапом.");
+$("secret").onclick = () => {
+  openList(true);
+  secretPick = true;
+  note("Выберите контакт для секретного чата.");
+};
 $("tabCalls").onclick = () => note("Чтобы позвонить, откройте чат и нажмите 📞.");
 let call = null;
 const earlyIce = new Map();
@@ -1071,6 +1094,105 @@ async function checkCall() {
   await onSignal(offer);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkCall(); });
+
+let secretPick = false, secret = null;
+
+function keyStore(mode, action) {
+  return new Promise((done, fail) => {
+    const open = indexedDB.open("a7-secret", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("keys");
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("keys", mode);
+      const request = action(tx.objectStore("keys"));
+      tx.oncomplete = () => { open.result.close(); done(request.result); };
+      tx.onerror = () => fail(tx.error);
+    };
+  });
+}
+
+async function myKeys() {
+  const id = me.id;
+  let keys = await keyStore("readonly", x => x.get(id));
+  if (!keys) {
+    const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
+    keys = { privateKey: pair.privateKey, publicJwk: await crypto.subtle.exportKey("jwk", pair.publicKey) };
+    await keyStore("readwrite", x => x.put(keys, id));
+  }
+  const { error } = await db.from("secret_keys").upsert({ user_id: id, public_key: keys.publicJwk });
+  if (error) throw error;
+  return keys;
+}
+
+const toText = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const toBytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+async function openSecret(u) {
+  secretPick = false;
+  note("Открываю секретный чат…");
+  try {
+    const keys = await myKeys();
+    const { data, error } = await db.from("secret_keys").select("public_key").eq("user_id", u.id).maybeSingle();
+    if (error) throw error;
+    if (!data) return note("Собеседник должен один раз открыть обновлённое приложение.");
+    const other = await crypto.subtle.importKey("jwk", data.public_key, { name: "ECDH", namedCurve: "P-256" }, false, []);
+    const key = await crypto.subtle.deriveKey({ name: "ECDH", public: other }, keys.privateKey,
+      { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    const both = [keys.publicJwk, data.public_key].map(k => k.x + k.y).sort().join("");
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(both)));
+    const code = [0, 2, 4, 6].map(i => String((hash[i] * 256 + hash[i + 1]) % 10000).padStart(4, "0")).join(" ");
+    peer = null;
+    secret = { user: u, key };
+    $("secretName").textContent = "🔒 " + u.display_name;
+    $("secretCode").textContent = "Код безопасности: " + code;
+    $("secretMessages").replaceChildren();
+    note();
+    show("secretScreen");
+    await loadSecret();
+  } catch (e) {
+    note("Секретный чат не открылся: " + e.message);
+  }
+}
+
+async function loadSecret() {
+  const chat = secret;
+  if (!chat) return;
+  const id = chat.user.id;
+  const { data, error } = await db.from("secret_messages").select("*")
+    .or(`and(sender_id.eq.${me.id},recipient_id.eq.${id}),and(sender_id.eq.${id},recipient_id.eq.${me.id})`)
+    .order("id", { ascending: false }).limit(100);
+  if (error) return note("Ошибка загрузки: " + error.message);
+  const rows = await Promise.all(data.reverse().map(async m => {
+    const el = document.createElement("div");
+    el.className = "msg" + (m.sender_id === me.id ? " me" : "");
+    try {
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: toBytes(m.iv) }, chat.key, toBytes(m.body));
+      el.textContent = new TextDecoder().decode(plain);
+    } catch (e) {
+      el.textContent = "🔒 Нельзя прочитать на этом телефоне";
+    }
+    return el;
+  }));
+  if (secret !== chat) return;
+  $("secretMessages").replaceChildren(...rows);
+  $("secretMessages").scrollTop = $("secretMessages").scrollHeight;
+}
+
+$("secretForm").onsubmit = async e => {
+  e.preventDefault();
+  const chat = secret, text = $("secretText").value.trim();
+  if (!chat || !text) return;
+  if (blocked.has(chat.user.id)) return note("Сначала разблокируйте контакт.");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const body = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chat.key, new TextEncoder().encode(text));
+  const { error } = await db.from("secret_messages")
+    .insert({ recipient_id: chat.user.id, iv: toText(iv), body: toText(body) });
+  if (error) return note("Не отправлено: " + error.message);
+  $("secretText").value = "";
+  note();
+  loadSecret();
+};
+$("secretBack").onclick = () => { secret = null; note(); show("people"); renderList(); };
 
 $("cancel").onclick = () => $("sheet").hidden = true;
 $("del").onclick = async () => {
