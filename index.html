@@ -128,6 +128,8 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #call.video.live #callName{margin-top:auto!important}
 #secretCode{margin:0;text-align:center;color:var(--mute);font-size:13px}
 #secretBack{width:44px;height:44px;border-radius:50%;padding:0;flex-shrink:0;font-size:26px}
+#messages .msg[data-id]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.msg[data-star]::before{content:"⭐ ";font-size:12px}
 </style>
 </head>
 <body>
@@ -186,7 +188,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     <p id="cardLogin" style="margin:0"></p>
     <p id="cardAbout" style="margin:0"></p>
     <input id="find" type="search" placeholder="🔍 Поиск в чате">
-    <div class="group"><button type="button" id="media">🖼 Медиа и документы</button></div>
+    <div class="group"><button type="button" id="media">🖼 Медиа и документы</button><button type="button" id="starred">⭐ Избранные</button></div>
     <div id="results"></div>
     <div class="group"><button type="button" id="newWith">➕ Создать группу с контактом</button><button type="button" id="addTo">👥 Добавить в группу</button></div>
     <div class="group"><button type="button" id="share">Поделиться контактом</button><button type="button" id="export">Экспорт чата</button><button type="button" id="clear" class="red">Очистить чат у меня</button></div>
@@ -256,6 +258,10 @@ function addMessage(m) {
   if ($("m" + m.id)) return;
   const el = document.createElement("div");
   el.id = "m" + m.id;
+  if (!m.group_id) {
+    el.dataset.id = m.id;
+    if (stars().has(m.id)) el.dataset.star = "1";
+  }
   if (!m.group_id && m.sender_id === me.id) {
     el.dataset.time = Date.parse(m.created_at);
     tick(el, m.recipient_id, +el.dataset.time);
@@ -1193,6 +1199,44 @@ $("secretForm").onsubmit = async e => {
   loadSecret();
 };
 $("secretBack").onclick = () => { secret = null; note(); show("people"); renderList(); };
+
+const starKey = () => "a7star:" + me.id;
+function stars() {
+  try { return new Set(JSON.parse(localStorage.getItem(starKey())) || []); }
+  catch (e) { return new Set(); }
+}
+let pressTimer = 0, pressX = 0, pressY = 0;
+const stopPress = () => clearTimeout(pressTimer);
+$("messages").addEventListener("pointerdown", e => {
+  stopPress();
+  const el = e.target.closest(".msg[data-id]");
+  if (!el) return;
+  pressX = e.clientX;
+  pressY = e.clientY;
+  pressTimer = setTimeout(() => {
+    const all = stars(), id = +el.dataset.id, was = all.has(id);
+    was ? all.delete(id) : all.add(id);
+    try { localStorage.setItem(starKey(), JSON.stringify([...all])); }
+    catch (err) { return note("Не удалось сохранить."); }
+    was ? delete el.dataset.star : el.dataset.star = "1";
+    note(was ? "Убрано из избранного." : "Добавлено в избранное ⭐");
+  }, 600);
+});
+$("messages").addEventListener("pointermove", e => {
+  if (Math.hypot(e.clientX - pressX, e.clientY - pressY) > 10) stopPress();
+});
+["pointerup", "pointercancel", "scroll"].forEach(x => $("messages").addEventListener(x, stopPress));
+$("messages").addEventListener("contextmenu", e => {
+  if (e.target.closest(".msg[data-id]")) e.preventDefault();
+});
+$("starred").onclick = async () => {
+  const all = await history();
+  if (!all) return;
+  const ids = stars();
+  results(all.filter(m => ids.has(m.id)).reverse()
+    .map(m => Object.assign(document.createElement("p"), { textContent: "⭐ " + m.body + " · " + when(m) })),
+    "Избранных сообщений пока нет. Долго нажмите на сообщение в чате.");
+};
 
 $("cancel").onclick = () => $("sheet").hidden = true;
 $("del").onclick = async () => {
