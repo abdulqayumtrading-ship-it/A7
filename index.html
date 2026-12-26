@@ -187,6 +187,16 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #callBtn .ic svg,#videoBtn .ic svg,#sendForm .ic svg,#secretEmoji .ic svg{width:22px;height:22px}
 #tabs .ic svg{width:24px;height:24px}
 .msg .ic svg{width:22px;height:22px;margin-right:4px}
+#auth:not([hidden]){display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:12px;padding:24px 22px;min-height:80%}
+#authLogo{width:104px;height:104px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:800;color:#f4efff;background:radial-gradient(circle at 30% 18%,#ffffff33,transparent 45%),#100a24;border:2px solid #7b3dff;box-shadow:0 0 30px #5b22e6cc,inset -5px -7px 18px #6a2cffaa}
+#auth h1{margin:8px 0 0;font-size:26px;color:#fff;flex:0}
+#authText{margin:0;color:#a6a6d0}
+#authForm{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px;flex:0}
+#authForm .card{display:flex;flex-direction:column;gap:12px;background:none;border:0;padding:0;box-shadow:none}
+#authForm input{width:100%;box-sizing:border-box;height:54px;border-radius:999px;padding:0 22px;background:#0f0b24;border:1px solid #2e2368;color:#fff;font-size:16px}
+#authForm input:focus{outline:0;border-color:#7b3dff;box-shadow:0 0 14px #5b22e6aa}
+#authForm .main{height:54px;width:100%;border:1px solid #9b7bff;border-radius:999px;background:linear-gradient(#6a40ff,#4a1fe0);color:#fff;font-size:17px;font-weight:700;box-shadow:0 0 24px #6a35ff99}
+#authForm #mode{background:none;border:0;color:#b9a6ff;font-size:15px;padding:8px}
 </style>
 </head>
 <body>
@@ -195,6 +205,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
   <p id="note" role="status"></p>
 
   <section id="auth" class="screen">
+    <div id="authLogo" aria-hidden="true">A.7</div>
     <h1 id="authTitle">Вход в A.7</h1>
     <p id="authText">Введите почту и пароль</p>
     <form id="authForm">
@@ -1810,6 +1821,41 @@ iconize(document.body);
 new MutationObserver(list => list.forEach(m =>
   m.type === "characterData" ? iconize(m.target) : m.addedNodes.forEach(iconize)
 )).observe(document.body, { childList: true, characterData: true, subtree: true });
+let ringAudio = null, ringTick = 0;
+function unlockRing() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!ringAudio) ringAudio = new Ctx();
+  if (ringAudio.state !== "running") ringAudio.resume().catch(() => {});
+}
+document.addEventListener("pointerdown", unlockRing);
+function tone(freq, at, length, volume) {
+  const osc = ringAudio.createOscillator(), gain = ringAudio.createGain();
+  const start = ringAudio.currentTime + at;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(volume, start + 0.03);
+  gain.gain.linearRampToValueAtTime(0, start + length);
+  osc.connect(gain).connect(ringAudio.destination);
+  osc.start(start);
+  osc.stop(start + length);
+}
+setInterval(() => {
+  const c = call;
+  const incoming = !!(c && c.offer);
+  const outgoing = !!(c && !c.from && c.links.size && ![...c.links.values()].some(l => l.live));
+  if (!incoming && !outgoing) {
+    if (ringTick && navigator.vibrate) navigator.vibrate(0);
+    ringTick = 0;
+    return;
+  }
+  const step = ringTick++ % 6;
+  if (step) return;
+  if (incoming && navigator.vibrate) navigator.vibrate([600, 300, 600]);
+  if (!ringAudio || ringAudio.state !== "running") return;
+  if (incoming) [659, 784, 988, 784, 659, 784, 988].forEach((f, i) => tone(f, i * 0.2, 0.19, 0.25));
+  else tone(425, 0, 1, 0.08);
+}, 500);
 </script>
 </body>
 </html>
