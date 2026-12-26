@@ -197,6 +197,8 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #authForm input:focus{outline:0;border-color:#7b3dff;box-shadow:0 0 14px #5b22e6aa}
 #authForm .main{height:54px;width:100%;border:1px solid #9b7bff;border-radius:999px;background:linear-gradient(#6a40ff,#4a1fe0);color:#fff;font-size:17px;font-weight:700;box-shadow:0 0 24px #6a35ff99}
 #authForm #mode{background:none;border:0;color:#b9a6ff;font-size:15px;padding:8px}
+#call #callTools{flex-wrap:wrap}
+#call #callTools button{width:30%;font-size:12px}
 </style>
 </head>
 <body>
@@ -317,7 +319,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     <div id="callAva"><div id="callPic"></div><span id="callBadge"></span></div>
     <h2 id="callName"></h2>
     <p id="callState" role="status"></p>
-    <div class="row" id="callTools"><button type="button" id="mute"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 11a6 6 0 0 0 12 0M12 17v4M4 4l16 16"/></svg></i><span>Выкл. микрофон</span></button><button type="button" id="hold"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></i><span>Пауза</span></button><button type="button" id="camOff"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM16 11l5-4v10l-5-4z"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M3 3l18 18"/></svg></i><span>Выкл. камеру</span></button><button type="button" id="flip"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M5 10a7 7 0 0 1 12-3l2 2M19 4v5h-5M19 14a7 7 0 0 1-12 3l-2-2M5 20v-5h5"/></svg></i><span>Повернуть</span></button><button type="button" id="addPeer"><i><b>+</b></i><span>Добавить</span></button></div>
+    <div class="row" id="callTools"><button type="button" id="mute"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 11a6 6 0 0 0 12 0M12 17v4M4 4l16 16"/></svg></i><span>Выкл. микрофон</span></button><button type="button" id="hold"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></i><span>Пауза</span></button><button type="button" id="camOff"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM16 11l5-4v10l-5-4z"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M3 3l18 18"/></svg></i><span>Выкл. камеру</span></button><button type="button" id="flip"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M5 10a7 7 0 0 1 12-3l2 2M19 4v5h-5M19 14a7 7 0 0 1-12 3l-2-2M5 20v-5h5"/></svg></i><span>Повернуть</span></button><button type="button" id="speaker"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg></i><span>Динамик</span></button><button type="button" id="addPeer"><i><b>+</b></i><span>Добавить</span></button></div>
     <div class="row" id="callMain"><button type="button" id="side"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c5.500 0 10 3.600 10 8s-4.500 8-10 8c-1 0-2-.1-2.900-.4L4 21l1.200-4C3.200 15.500 2 13.400 2 11c0-4.400 4.500-8 10-8z"/></svg></i><span>Сообщение</span></button><button type="button" id="accept"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.500c.6 0 1 .4 1 1 0 1.300.2 2.500.6 3.600.1.3 0 .7-.2 1z"/></svg></i><span>Принять</span></button><button type="button" id="hang"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c4.500 0 8.500 1.600 11 4.200v2.300l-1.800 1.800-4.200-2v-3.200a17 17 0 0 0-10 0v3.200l-4.200 2L1 14.500v-2.300C3.500 9.600 7.500 8 12 8z"/></svg></i><span>Завершить</span></button></div>
     <div id="sounds"></div>
     <div id="pickPeer" hidden></div>
@@ -1079,6 +1081,8 @@ function applyAudio() {
   if (c.stream) c.stream.getVideoTracks().forEach(t => t.enabled = !c.camOff && !c.held);
   $("camOff").lastElementChild.textContent = c.camOff ? "Вкл. камеру" : "Выкл. камеру";
   $("camOff").classList.toggle("on", !!c.camOff);
+  $("speaker").lastElementChild.textContent = c.speaker ? "Обычный" : "Динамик";
+  $("speaker").classList.toggle("on", !!c.speaker);
   $("mute").lastElementChild.textContent = c.muted ? "Вкл. микрофон" : "Выкл. микрофон";
   $("hold").lastElementChild.textContent = c.held ? "Продолжить" : "Пауза";
   $("mute").classList.toggle("on", !!c.muted);
@@ -1103,6 +1107,32 @@ $("side").onclick = () => {
   const user = c.user;
   endCall(true);
   if (user) { cancelVoice(); openChat(user); }
+};
+$("speaker").onclick = async () => {
+  const c = call;
+  if (!c || !c.stream || c.routing) return;
+  c.routing = true;
+  try {
+    const mics = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput");
+    const loud = mics.find(d => /speaker/i.test(d.label)), ear = mics.find(d => /earpiece/i.test(d.label));
+    if (!loud || !ear) return note("Этот телефон не даёт сайту переключать динамик.");
+    const want = !c.speaker;
+    const fresh = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: (want ? loud : ear).deviceId } } });
+    const track = fresh.getAudioTracks()[0];
+    if (call !== c) return track.stop();
+    for (const l of c.links.values()) {
+      const sender = l.pc.getSenders().find(x => x.track && x.track.kind === "audio");
+      if (sender) await sender.replaceTrack(track);
+    }
+    c.stream.getAudioTracks().forEach(t => { t.stop(); c.stream.removeTrack(t); });
+    c.stream.addTrack(track);
+    c.speaker = want;
+    applyAudio();
+  } catch (e) {
+    note("Не удалось переключить динамик.");
+  } finally {
+    c.routing = false;
+  }
 };
 $("camOff").onclick = () => { if (call) { call.camOff = !call.camOff; applyAudio(); } };
 $("flip").onclick = async () => {
