@@ -235,6 +235,15 @@ main{height:100%;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env
 :root[data-theme=light] #authText{color:var(--mute)}
 :root[data-theme=light] #messages{background:transparent}
 :root[data-theme=light] #call svg{fill:#fff}
+#photoMenu:not([hidden]){display:flex}
+#photoMenu{position:fixed;inset:0;z-index:8;background:#0009;align-items:flex-end}
+#photoMenu>div{width:100%;max-width:520px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 20px);display:flex;flex-direction:column;gap:8px}
+#photoMenu button{background:var(--panel);color:var(--text)}
+#photoMenu #photoDel{color:#e5484d}
+#cropBox:not([hidden]){display:flex}
+#cropBox{position:fixed;inset:0;z-index:9;background:var(--bg);flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:24px}
+#cropView{width:min(80vw,320px);height:min(80vw,320px);border-radius:50%;touch-action:none;border:2px solid #7b3dff}
+#cropBox>button{width:min(80vw,320px)}
 </style>
 </head>
 <body>
@@ -274,7 +283,7 @@ main{height:100%;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env
 
   <section id="profile" class="screen" hidden style="overflow-y:auto">
     <div id="myAva"></div>
-    <button type="button" id="photoBtn">Сменить фото</button>
+    <button type="button" id="photoBtn">Изменить фото</button>
     <input id="photo" type="file" accept="image/*" hidden>
     <p id="myLogin" style="margin:0;text-align:center"></p>
     <input id="myName" placeholder="Имя" maxlength="50">
@@ -351,6 +360,19 @@ main{height:100%;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env
     <p id="pinTitle"></p>
     <div id="pinDots" role="status"><i></i><i></i><i></i><i></i></div>
     <div id="pinPad"><button type="button" data-n="1">1<small>&nbsp;</small></button><button type="button" data-n="2">2<small>ABC</small></button><button type="button" data-n="3">3<small>DEF</small></button><button type="button" data-n="4">4<small>GHI</small></button><button type="button" data-n="5">5<small>JKL</small></button><button type="button" data-n="6">6<small>MNO</small></button><button type="button" data-n="7">7<small>PQRS</small></button><button type="button" data-n="8">8<small>TUV</small></button><button type="button" data-n="9">9<small>WXYZ</small></button><button type="button" id="pinDel" aria-label="Стереть">⌫</button><button type="button" data-n="0">0</button><button type="button" id="pinCancel">Отмена</button></div>
+  </div>
+
+  <div id="photoMenu" hidden><div>
+    <button type="button" id="photoNew">Выбрать новое фото</button>
+    <button type="button" id="photoCrop">Размер и масштаб</button>
+    <button type="button" id="photoDel">Удалить фото</button>
+    <button type="button" id="photoNo">Отмена</button>
+  </div></div>
+  <div id="cropBox" hidden>
+    <canvas id="cropView" width="512" height="512"></canvas>
+    <label>Масштаб <input id="cropZoom" type="range" min="1" max="4" step="0.01" value="1"></label>
+    <button type="button" id="cropOk" class="main">Сохранить</button>
+    <button type="button" id="cropNo">Отмена</button>
   </div>
 
   <div id="call" hidden>
@@ -1771,8 +1793,73 @@ $("block").onclick = async () => {
   renderList();
 };
 $("tabProfile").onclick = openProfile;
-$("photoBtn").onclick = () => $("photo").click();
-$("photo").onchange = async e => { await changePhoto(e.target.files[0]); e.target.value = ""; };
+let crop = null;
+function drawCrop() {
+  const c = crop, k = 512 / Math.min(c.img.width, c.img.height) * +$("cropZoom").value;
+  const w = c.img.width * k, h = c.img.height * k;
+  c.x = Math.min(0, Math.max(512 - w, c.x));
+  c.y = Math.min(0, Math.max(512 - h, c.y));
+  $("cropView").getContext("2d").drawImage(c.img, c.x, c.y, w, h);
+}
+async function openCrop(file) {
+  try {
+    const img = await createImageBitmap(file);
+    const k = 512 / Math.min(img.width, img.height);
+    crop = { img, x: (512 - img.width * k) / 2, y: (512 - img.height * k) / 2, zoom: 1 };
+    $("cropZoom").value = 1;
+    $("cropBox").hidden = false;
+    drawCrop();
+  } catch (e) {
+    note("Не удалось открыть фото. Выберите другое.");
+  }
+}
+$("cropZoom").oninput = () => {
+  const z = +$("cropZoom").value, f = z / crop.zoom;
+  crop.x = 256 - (256 - crop.x) * f;
+  crop.y = 256 - (256 - crop.y) * f;
+  crop.zoom = z;
+  drawCrop();
+};
+let drag = null;
+$("cropView").onpointerdown = e => { drag = [e.clientX, e.clientY]; $("cropView").setPointerCapture(e.pointerId); };
+$("cropView").onpointermove = e => {
+  if (!drag) return;
+  const k = 512 / $("cropView").clientWidth;
+  crop.x += (e.clientX - drag[0]) * k;
+  crop.y += (e.clientY - drag[1]) * k;
+  drag = [e.clientX, e.clientY];
+  drawCrop();
+};
+$("cropView").onpointerup = $("cropView").onpointercancel = () => drag = null;
+$("cropNo").onclick = () => $("cropBox").hidden = true;
+$("cropOk").onclick = () => $("cropView").toBlob(async blob => {
+  $("cropBox").hidden = true;
+  await changePhoto(blob);
+}, "image/jpeg", 0.9);
+
+$("photoBtn").onclick = () => $("photoMenu").hidden = false;
+$("photoMenu").onclick = () => $("photoMenu").hidden = true;
+$("photoNew").onclick = () => $("photo").click();
+$("photo").onchange = e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (file) openCrop(file);
+};
+$("photoCrop").onclick = async () => {
+  const img = $("myAva").querySelector("img");
+  if (!img) return note("Сначала добавьте фото.");
+  try {
+    const answer = await fetch(img.src);
+    if (!answer.ok) throw new Error();
+    openCrop(await answer.blob());
+  } catch (e) {
+    note("Не удалось загрузить фото.");
+  }
+};
+$("photoDel").onclick = () => {
+  if (!$("myAva").querySelector("img")) return note("Фото нет.");
+  if (confirm("Удалить фото профиля?")) saveProfile({ avatar_path: null });
+};
 $("save").onclick = () => {
   const display_name = $("myName").value.trim();
   if (!display_name) return note("Введите имя.");
