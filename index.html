@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>A.7 Мессенджер</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -200,6 +200,41 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
 #call #callTools{flex-wrap:wrap}
 #call #callTools button{width:30%;font-size:12px}
 #authForm #google{height:54px;width:100%;border-radius:999px;border:0;background:#fff;color:#1f1f1f;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px}
+html,body{overscroll-behavior:none;height:100%}
+body{background-color:var(--bg)}
+main{height:100%;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env(safe-area-inset-bottom,0px) + 6px)}
+#people>.row:first-child{flex-wrap:wrap;justify-content:flex-end}
+#people #listTitle{order:3;flex:0 0 100%}
+#search{border-radius:999px}
+#quick{justify-content:flex-start}
+#quick button,#newGroup{flex:0 0 auto!important;border-radius:999px!important;padding:8px 14px!important;font-size:14px;gap:6px}
+#chats{gap:0}
+#chats .sw{border-radius:0}
+#chats .item{background:var(--bg)!important;border:0!important;border-radius:0!important;padding:10px 0!important;border-bottom:1px solid var(--line)!important}
+#tabs{border-radius:999px;box-shadow:0 6px 24px #0006;flex-shrink:0}
+#tabs button{border-radius:999px}
+#tabs button.on{background:#8b6cff2e}
+#profile{gap:14px}
+.set{display:flex;flex-direction:column;background:var(--panel);border-radius:22px;padding:0 16px;flex-shrink:0}
+.set>*{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--text)!important;text-align:left;padding:15px 0!important;margin:0}
+.set>*+*{border-top:1px solid var(--line)!important}
+.set>button{display:flex;align-items:center;gap:10px}
+.set>button::after{content:"›";margin-left:auto;color:var(--mute);font-size:22px}
+.set>#logout{color:#e5484d!important}
+.set select{padding:4px 8px}
+#profile>#photoBtn{background:none;border:0;color:var(--accent);padding:0}
+#myLogin{font-size:20px;font-weight:700}
+:root[data-theme=light]{color-scheme:light;--bg:#f5f4fb;--panel:#fff;--line:#e1deee;--text:#17142a;--mute:#6c6885}
+:root[data-theme=light] body{background:var(--bg)}
+:root[data-theme=light] #a7g stop:first-child{stop-color:#7b4dff}
+:root[data-theme=light] #a7g stop:last-child{stop-color:#4a1fe0}
+:root[data-theme=light] :is(#camera,#compose,#callBtn,#videoBtn,#sendForm button:not(.main),#secretEmoji){background:#fff!important;box-shadow:0 0 8px #7b3dff55!important}
+:root[data-theme=light] :is(#emojiPanel,#recBar,#recPill,#authForm input){background:#fff;color:var(--text);border-color:var(--line)}
+:root[data-theme=light] :is(.voice,.voice button,#auth h1){color:var(--text)}
+:root[data-theme=light] .voice button{color:#fff}
+:root[data-theme=light] #authText{color:var(--mute)}
+:root[data-theme=light] #messages{background:transparent}
+:root[data-theme=light] #call svg{fill:#fff}
 </style>
 </head>
 <body>
@@ -252,6 +287,7 @@ body{background:radial-gradient(90% 40% at 100% 0,#1d1650 0,transparent 70%),rad
     <label>Цвет моих сообщений <select id="bubble"><option value="#ffb547">Янтарный</option><option value="#7ee0a3">Зелёный</option><option value="#8ec5ff">Голубой</option><option value="#f5a6d0">Розовый</option></select></label>
     <label>Размер текста <select id="size"><option value="16px">Обычный</option><option value="14px">Мелкий</option><option value="20px">Крупный</option></select></label>
     <label>Фон чата <select id="chatbg"><option value="transparent">Тёмный</option><option value="#000000">Чёрный</option><option value="#132a24">Зелёный</option><option value="#241a33">Фиолетовый</option></select></label>
+    <label>Тема <select id="theme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></label>
     <button id="push">🔔 Включить уведомления</button>
     <button id="logout">Выйти</button>
   </section>
@@ -1925,6 +1961,34 @@ setInterval(() => {
   if (incoming) [659, 784, 988, 784, 659, 784, 988].forEach((f, i) => tone(f, i * 0.2, 0.19, 0.25));
   else tone(425, 0, 1, 0.08);
 }, 500);
+for (const ids of [["myName","about","save"],["phone","phoneBtn"],["newPass","passBtn"],["bubble","size","chatbg","theme","push"],["logout"]]) {
+  const set = document.createElement("div");
+  set.className = "set";
+  $("profile").append(set);
+  ids.forEach(id => { const el = $(id); set.append(el.closest("label") || el); });
+}
+function setTheme(name) {
+  document.documentElement.dataset.theme = name;
+  $("theme").value = name;
+  document.querySelector('meta[name="theme-color"]').content = name === "light" ? "#f5f4fb" : "#04040c";
+}
+setTheme(localStorage.getItem("a7theme") === "light" ? "light" : "dark");
+$("theme").onchange = () => { localStorage.setItem("a7theme", $("theme").value); setTheme($("theme").value); };
+
+let firstVersion = null;
+async function checkUpdate() {
+  try {
+    const answer = await fetch(location.pathname, { cache: "no-store" });
+    if (!answer.ok) return;
+    const text = await answer.text();
+    if (firstVersion === null) { firstVersion = text; return; }
+    const busy = call || recorder || pendingShot || $("text").value || $("secretText").value;
+    if (text !== firstVersion && !busy) location.reload();
+  } catch (e) {}
+}
+checkUpdate();
+setInterval(checkUpdate, 600000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
 </script>
 </body>
 </html>
