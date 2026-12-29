@@ -244,6 +244,33 @@ main{height:100%;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env
 #cropBox{position:fixed;inset:0;z-index:9;background:var(--bg);flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:24px}
 #cropView{width:min(80vw,320px);height:min(80vw,320px);border-radius:50%;touch-action:none;border:2px solid #7b3dff}
 #cropBox>button{width:min(80vw,320px)}
+#chat>.row:first-child{gap:8px;align-items:center}
+#back{width:46px;height:46px;flex:0 0 46px;border-radius:50%;background:var(--panel);border:1px solid var(--line);padding:0;display:flex;align-items:center;justify-content:center}
+#back svg{width:24px}
+#peerPill{display:flex;align-items:center;gap:8px;min-width:0;margin-right:auto;padding:3px 16px 3px 3px;border-radius:999px;background:var(--panel);border:1px solid var(--line)}
+#peerPill h2{margin:0;font-size:16px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#peerAva .ava{width:38px!important;height:38px!important}
+#status{font-size:11px!important}
+#callPill{display:flex;border-radius:999px;background:var(--panel);border:1px solid var(--line)}
+#callPill:has(#callBtn[hidden]){display:none}
+#callPill button{margin:0;background:none!important;border:0!important;box-shadow:none!important}
+#messages{gap:6px;background-image:radial-gradient(#8b6cff22 1.5px,transparent 2px)!important;background-size:22px 22px!important}
+.msg{border-radius:18px;padding:8px 12px}
+.msg.me{border-bottom-right-radius:6px}
+.msg:not(.me){border-bottom-left-radius:6px}
+.msg[data-at]::after{content:attr(data-at);float:right;margin:8px 0 -3px 10px;font-size:11px;line-height:1;opacity:.65;letter-spacing:0;background:none;padding:0;color:inherit}
+.msg[data-tick]::after{content:attr(data-at) "  " attr(data-tick)}
+.msg[data-tick].seen::after{color:#0b63c9;opacity:1;font-weight:700}
+.msg:has(.voice)::after{content:attr(data-tick)}
+#sendForm{gap:8px;align-items:center}
+#sendForm #attach{order:1;background:var(--panel)!important;border:1px solid var(--line)!important;box-shadow:none!important;color:var(--text)}
+#attach svg{width:24px;height:24px}
+#sendForm #text{order:2;height:44px;border-radius:999px;padding:0 46px 0 16px}
+#sendForm #emojiBtn{order:3;margin-left:-52px;background:none!important;border:0!important;box-shadow:none!important}
+#sendForm #snap{order:4;background:var(--panel)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+#sendForm #mic,#sendForm .main{order:5;flex:0 0 46px;width:46px;height:46px;border:0!important;background:linear-gradient(#6a40ff,#4a1fe0)!important;color:#fff;box-shadow:none!important}
+#sendForm #mic svg{color:#fff}
+#sendForm:has(#text:placeholder-shown) .main,#sendForm:has(#text:not(:placeholder-shown)) :is(#mic,#snap){display:none}
 </style>
 </head>
 <body>
@@ -316,14 +343,14 @@ main{height:100%;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env
   </section>
 
   <section id="chat" class="screen" hidden>
-    <div class="row"><button id="back" type="button" aria-label="Назад"><svg width="30" height="24" viewBox="0 0 40 32" fill="currentColor" aria-hidden="true"><path d="M0 16 16 0v8h18v16H16v8zM35 8h2v16h-2zM38 8h2v16h-2z"/></svg></button><div id="peerAva"></div><h2><span id="peerName"></span><small id="status"></small></h2><button type="button" id="callBtn" class="round" aria-label="Аудиозвонок">📞</button><button type="button" id="videoBtn" class="round" aria-label="Видеозвонок">🎥</button></div>
+    <div class="row"><button id="back" type="button" aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div id="peerPill"><div id="peerAva"></div><h2><span id="peerName"></span><small id="status"></small></h2></div><div id="callPill"><button type="button" id="callBtn" class="round" aria-label="Аудиозвонок">📞</button><button type="button" id="videoBtn" class="round" aria-label="Видеозвонок">🎥</button></div></div>
     <form id="memberForm" class="row" hidden>
       <input id="member" placeholder="Логин участника">
       <button>Добавить</button>
     </form>
     <div id="messages" class="list"></div>
     <form id="sendForm" class="row">
-      <button type="button" id="attach" aria-label="Прикрепить файл">📎</button>
+      <button type="button" id="attach" aria-label="Прикрепить файл"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <input id="file" type="file" hidden>
       <button type="button" id="snap" aria-label="Сделать фото">📷</button>
       <input id="shot" type="file" accept="image/*" capture="environment" hidden>
@@ -418,6 +445,7 @@ function addMessage(m) {
     tick(el, m.recipient_id, +el.dataset.time);
   } else if (m.sender_id !== me.id) unseen = true;
   el.className = "msg" + (m.sender_id === me.id ? " me" : "");
+  el.dataset.at = new Date(m.created_at).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" });
   el.textContent = m.group_id && m.sender_id !== me.id
     ? (names[m.sender_id] || "Участник") + ":\n" + m.body : m.body;
   $("messages").append(el);
@@ -1616,6 +1644,7 @@ async function loadSecret() {
   const rows = await Promise.all(data.reverse().map(async m => {
     const el = document.createElement("div");
     el.className = "msg" + (m.sender_id === me.id ? " me" : "");
+    el.dataset.at = new Date(m.created_at).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" });
     try {
       const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: toBytes(m.iv) }, chat.key, toBytes(m.body));
       el.textContent = (m.expires_at ? "⏱ " : "") + new TextDecoder().decode(plain);
