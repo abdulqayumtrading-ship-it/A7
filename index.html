@@ -271,6 +271,15 @@ main{height:100%;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env
 #sendForm #mic,#sendForm .main{order:5;flex:0 0 46px;width:46px;height:46px;border:0!important;background:linear-gradient(#6a40ff,#4a1fe0)!important;color:#fff;box-shadow:none!important}
 #sendForm #mic svg{color:#fff}
 #sendForm:has(#text:placeholder-shown) .main,#sendForm:has(#text:not(:placeholder-shown)) :is(#mic,#snap){display:none}
+.ic{filter:none!important;color:#cbb8ff}
+.ic svg{fill:currentColor}
+.ic [stroke^="url"]{stroke:currentColor}
+.ic [fill^="url"]{fill:currentColor}
+.msg .ic{color:inherit}
+:root[data-theme=light] .ic{color:#5a2ee8}
+:root[data-theme=light] .msg .ic{color:inherit}
+#callPill{position:relative;z-index:3;transform:translateZ(0)}
+#callPill :is(button,.ic,svg){transform:translateZ(0);filter:none!important}
 </style>
 </head>
 <body>
