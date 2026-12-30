@@ -280,6 +280,9 @@ main{height:100%;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env
 :root[data-theme=light] .msg .ic{color:inherit}
 #callPill{position:relative;z-index:3;transform:translateZ(0)}
 #callPill :is(button,.ic,svg){transform:translateZ(0);filter:none!important}
+#authForm #phoneLogin{height:54px;width:100%;border-radius:999px;border:0;background:#229ed9;color:#fff;font-size:16px;font-weight:600}
+#tgBox:not([hidden]){display:flex;flex-direction:column;gap:10px}
+#tgLink{color:var(--accent);font-weight:700;padding:6px}
 </style>
 </head>
 <body>
@@ -300,6 +303,12 @@ main{height:100%;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env
       <button class="main pill" id="loginBtn">Войти</button>
       <button class="main pill" type="button" id="signup" hidden>Зарегистрироваться</button>
       <button type="button" id="google"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M17.6 9.2c0-.6-.1-1.2-.2-1.8H9v3.500h4.800a4.100 4.100 0 0 1-1.800 2.700v2.300h2.900c1.700-1.600 2.700-3.900 2.700-6.700z"/><path fill="#34A853" d="M9 18c2.400 0 4.500-.8 6-2.100l-2.900-2.300c-.8.5-1.8.9-3.100.9-2.400 0-4.400-1.6-5.100-3.800H.9v2.300A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.900 10.7a5.400 5.400 0 0 1 0-3.400V5H.9a9 9 0 0 0 0 8z"/><path fill="#EA4335" d="M9 3.600c1.300 0 2.500.5 3.400 1.300L15 2.300A9 9 0 0 0 .9 5l3 2.300C4.600 5.100 6.600 3.600 9 3.600z"/></svg><span>Войти через Google</span></button>
+      <button type="button" id="phoneLogin">Войти по номеру (Telegram)</button>
+      <div id="tgBox" hidden>
+        <a id="tgLink" target="_blank" rel="noopener">1. Открыть Telegram-бота</a>
+        <input id="tgCode" inputmode="numeric" maxlength="6" placeholder="2. Код из бота" autocomplete="one-time-code">
+        <button type="button" id="tgOk">Подтвердить</button>
+      </div>
       <button class="link" type="button" id="mode">Регистрация</button>
     </form>
   </section>
@@ -1011,6 +1020,40 @@ $("google").onclick = async () => {
 };
 const authError = new URLSearchParams(location.hash.slice(1) || location.search).get("error_description");
 if (authError) note("Не удалось войти: " + authError);
+function showTelegram() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("a7tg")); } catch (e) {}
+  if (!saved || Date.now() - saved.at > 600000) return;
+  $("tgLink").href = "https://t.me/a7_login_bot?start=" + saved.token;
+  $("tgBox").hidden = false;
+}
+showTelegram();
+$("phoneLogin").onclick = () => {
+  const token = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+  localStorage.setItem("a7tg", JSON.stringify({ token, at: Date.now() }));
+  showTelegram();
+  note("Откройте бота, поделитесь номером и введите код здесь.");
+};
+$("tgCode").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("tgOk").click(); } };
+$("tgOk").onclick = async () => {
+  const code = $("tgCode").value.trim();
+  if (!db || !/^\d{6}$/.test(code)) return note("Введите 6 цифр из бота.");
+  note("Проверяем код…");
+  try {
+    const { token } = JSON.parse(localStorage.getItem("a7tg"));
+    const answer = await fetch("https://monlhibndhsgfkjzauqz.supabase.co/functions/v1/dynamic-worker", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, code }) });
+    const data = await answer.json();
+    if (!answer.ok) return note(data.error || "Не удалось войти.");
+    const { error } = await db.auth.verifyOtp({ token_hash: data.token_hash, type: "email" });
+    if (error) return note("Не удалось войти: " + error.message);
+    localStorage.removeItem("a7tg");
+    $("tgBox").hidden = true;
+    $("tgCode").value = "";
+  } catch (e) {
+    note("Нет связи с сервером. Попробуйте ещё раз.");
+  }
+};
 $("mode").onclick = () => setMode($("signup").hidden);
 // Enter на клавиатуре в режиме регистрации
 $("authForm").addEventListener("keydown", e => {
